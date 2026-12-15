@@ -57,7 +57,7 @@ jobs:
 
       - name: Publicar GitHub Release (quando disparado por tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
-        shell: powershell
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -80,6 +80,6 @@ jobs:
             "Para conferir no PowerShell: ``Get-FileHash .\PRDTechDiagnostico.exe -Algorithm SHA256``"
           )
           $notesPath = Join-Path $env:TEMP "release_notes.md"
-          Set-Content -Path $notesPath -Value ($lines -join "`n") -Encoding UTF8
+          [System.IO.File]::WriteAllText($notesPath, ($lines -join "`n"), [System.Text.UTF8Encoding]::new($false))
 
           gh release create $tag .\dist\PRDTechDiagnostico.exe .\dist\SHA256SUMS.txt --title "PRD Tech Diagnóstico $tag" --notes-file $notesPath

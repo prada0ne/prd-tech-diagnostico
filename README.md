@@ -1,8 +1,8 @@
 # PRD Tech Diagnóstico (`PRDTechDiagnostico.exe` · v0.1.0)
 
-> **Ferramenta gratuita, leve (~170 KB), 100% somente leitura e de código aberto para diagnóstico rápido de PCs Windows (hardware, bateria de notebook, saúde de discos, logs de Telas Azuis, antivírus/Windows Update, memória, boot e jogos) — sem IA, sem instalação e sem alterar nada no sistema.**
+> **Ferramenta gratuita, leve (~170 KB), 100% somente leitura e de código aberto para diagnóstico rápido de PCs Windows (hardware, bateria de notebook, saúde de discos, logs de Telas Azuis, antivírus/Windows Update, memória, boot e jogos) — Sem instalação e sem alterar nada no sistema.**
 
-Desenvolvida pela **[PRD Tech](https://instagram.com/prd.tech)** (`TECNOLOGIA • MANUTENÇÃO • SUPORTE`) para pré-diagnóstico remoto de clientes, uso em bancada e contribuição livre para a comunidade.
+Desenvolvida pela **[PRD Tech](https://instagram.com/prd.tech)** para pré-diagnóstico remoto de clientes, uso em bancada e contribuição livre para a comunidade.
 
 ---
 
@@ -67,5 +67,5 @@ O executável final será gerado em `dist\PRDTechDiagnostico.exe`.
 
 ---
 
-**PRD Tech** — *Tecnologia sem complicação.*  
+
 Instagram: [@prd.tech](https://instagram.com/prd.tech)

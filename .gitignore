@@ -1,0 +1,19 @@
+# Executaveis compilados localmente (distribuidos oficialmente via GitHub Releases)
+dist/
+*.exe
+*.pdb
+
+# Relatorios e arquivos temporarios de teste
+*.zip
+Relatorio_Visual_PRD_Tech.html
+relatorio_tecnico_completo.txt
+diagnostico_estruturado.json
+
+# Arquivos do sistema / IDEs
+Thumbs.db
+desktop.ini
+.DS_Store
+.vs/
+.vscode/
+*.user
+*.suo

@@ -1,0 +1,85 @@
+name: Build & Release PRD Tech Diagnostico
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout do codigo-fonte
+        uses: actions/checkout@v4
+
+      - name: Compilar PRDTechDiagnostico.exe a partir do codigo aberto
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+          if (-not (Test-Path .\dist\PRDTechDiagnostico.exe)) {
+            throw "Falha ao gerar dist\PRDTechDiagnostico.exe"
+          }
+
+      - name: Validar execucao somente leitura e Modo Privacidade
+        shell: powershell
+        run: |
+          $testDir = Join-Path $env:TEMP "prd_ci_test"
+          New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+          $proc = Start-Process -FilePath ".\dist\PRDTechDiagnostico.exe" -ArgumentList "--export", "`"$testDir`"", "--private" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) {
+            throw "PRDTechDiagnostico.exe retornou ExitCode $($proc.ExitCode)"
+          }
+          $zip = Get-ChildItem $testDir -Filter "PRD_Tech_Diagnostico_Anonimo_*.zip" | Select-Object -First 1
+          if (-not $zip) {
+            throw "Pacote ZIP anonimizado nao foi gerado."
+          }
+          Write-Host "[OK] Teste automatizado aprovado: $($zip.Name)"
+
+      - name: Gerar hash SHA-256 (SHA256SUMS.txt)
+        shell: powershell
+        run: |
+          $hash = (Get-FileHash .\dist\PRDTechDiagnostico.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  PRDTechDiagnostico.exe" | Set-Content -Path .\dist\SHA256SUMS.txt -Encoding ASCII
+          Get-Content .\dist\SHA256SUMS.txt
+
+      - name: Publicar artefatos da execucao (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRDTechDiagnostico-build
+          path: |
+            dist/PRDTechDiagnostico.exe
+            dist/SHA256SUMS.txt
+
+      - name: Publicar GitHub Release (quando disparado por tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $hash = (Get-FileHash .\dist\PRDTechDiagnostico.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $lines = @(
+            "## PRD Tech Diagnóstico $tag",
+            "",
+            "Executável Windows **100% somente leitura**, compilado automaticamente pelo **GitHub Actions** diretamente a partir do código-fonte público deste repositório.",
+            "",
+            "### Como usar",
+            "1. Baixe ``PRDTechDiagnostico.exe`` abaixo e dê duplo clique (não precisa instalar).",
+            "2. Caso o Windows SmartScreen exiba aviso na primeira execução, clique em **Mais informações → Executar assim mesmo**.",
+            "3. Clique em **Iniciar Diagnóstico Completo** e exporte o relatório HTML ou ``.ZIP``.",
+            "",
+            "### Verificação de Integridade (SHA-256)",
+            '```',
+            "$hash  PRDTechDiagnostico.exe",
+            '```',
+            "Para conferir no PowerShell: ``Get-FileHash .\PRDTechDiagnostico.exe -Algorithm SHA256``"
+          )
+          $notesPath = Join-Path $env:TEMP "release_notes.md"
+          Set-Content -Path $notesPath -Value ($lines -join "`n") -Encoding UTF8
+
+          gh release create $tag .\dist\PRDTechDiagnostico.exe .\dist\SHA256SUMS.txt --title "PRD Tech Diagnóstico $tag" --notes-file $notesPath

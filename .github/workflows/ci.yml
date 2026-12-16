@@ -1,0 +1,69 @@
+name: CI — Build & Testes
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout do código-fonte
+        uses: actions/checkout@v4
+
+      - name: Compilar via build.ps1 (csc.exe nativo / C# 5.0)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+          if (-not (Test-Path .\dist\PRDTechDiagnostico.exe)) {
+            throw "Falha ao gerar dist\PRDTechDiagnostico.exe"
+          }
+
+      - name: Compilar via dotnet build (.csproj Visual Studio / VS Code)
+        shell: pwsh
+        run: |
+          dotnet build .\PRDTechDiagnostico.csproj -c Release
+
+      - name: Executar testes unitários (Analyzer e Modo Privacidade)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
+
+      - name: Teste ponta a ponta do .exe (--export --private + auditoria do ZIP)
+        shell: pwsh
+        run: |
+          $testDir = Join-Path $env:TEMP "prd_ci_e2e"
+          if (Test-Path $testDir) { Remove-Item $testDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+
+          $proc = Start-Process -FilePath ".\dist\PRDTechDiagnostico.exe" -ArgumentList "--export", "`"$testDir`"", "--private" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) {
+            throw "PRDTechDiagnostico.exe retornou ExitCode $($proc.ExitCode)"
+          }
+
+          $zip = Get-ChildItem $testDir -Filter "PRD_Tech_Diagnostico_Anonimo_*.zip" | Select-Object -First 1
+          if (-not $zip) {
+            throw "Pacote ZIP anonimizado não foi gerado."
+          }
+
+          $extDir = Join-Path $testDir "extracted"
+          Expand-Archive -Path $zip.FullName -DestinationPath $extDir -Force
+
+          $expected = @("Relatorio_Visual_PRD_Tech.html", "relatorio_tecnico_completo.txt", "diagnostico_estruturado.json")
+          foreach ($f in $expected) {
+            $p = Join-Path $extDir $f
+            if (-not (Test-Path $p)) { throw "Arquivo ausente no ZIP: $f" }
+            $content = Get-Content -Path $p -Raw -Encoding UTF8
+            if ($content -notmatch "PC-ANONIMO") { throw "$f não contém marcador PC-ANONIMO" }
+            if ($env:COMPUTERNAME -and $content -match [regex]::Escape($env:COMPUTERNAME)) {
+              throw "Vazamento de COMPUTERNAME detectado em $f"
+            }
+            if ($env:USERNAME -and $env:USERNAME.Length -ge 3 -and $content -match ("\\Users\\" + [regex]::Escape($env:USERNAME))) {
+              throw "Vazamento de caminho do usuário detectado em $f"
+            }
+          }
+          Write-Host "[OK] Teste E2E e auditoria de privacidade aprovados: $($zip.Name)"

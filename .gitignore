@@ -1,5 +1,7 @@
-# Executaveis compilados localmente (distribuidos oficialmente via GitHub Releases)
+# Executaveis e pastas de build (distribuidos oficialmente via GitHub Releases)
 dist/
+bin/
+obj/
 *.exe
 *.pdb
 

@@ -25,10 +25,16 @@ jobs:
             throw "Falha ao gerar dist\PRDTechDiagnostico.exe"
           }
 
-      - name: Validar execucao somente leitura e Modo Privacidade
-        shell: powershell
+      - name: Executar testes unitários (Analyzer e Modo Privacidade)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
+
+      - name: Validar execução somente leitura e conteúdo do ZIP (--private)
+        shell: pwsh
         run: |
           $testDir = Join-Path $env:TEMP "prd_ci_test"
+          if (Test-Path $testDir) { Remove-Item $testDir -Recurse -Force }
           New-Item -ItemType Directory -Path $testDir -Force | Out-Null
           $proc = Start-Process -FilePath ".\dist\PRDTechDiagnostico.exe" -ArgumentList "--export", "`"$testDir`"", "--private" -Wait -PassThru -NoNewWindow
           if ($proc.ExitCode -ne 0) {
@@ -36,7 +42,18 @@ jobs:
           }
           $zip = Get-ChildItem $testDir -Filter "PRD_Tech_Diagnostico_Anonimo_*.zip" | Select-Object -First 1
           if (-not $zip) {
-            throw "Pacote ZIP anonimizado nao foi gerado."
+            throw "Pacote ZIP anonimizado não foi gerado."
+          }
+          $extDir = Join-Path $testDir "extracted"
+          Expand-Archive -Path $zip.FullName -DestinationPath $extDir -Force
+          foreach ($f in @("Relatorio_Visual_PRD_Tech.html", "relatorio_tecnico_completo.txt", "diagnostico_estruturado.json")) {
+            $p = Join-Path $extDir $f
+            if (-not (Test-Path $p)) { throw "Arquivo ausente no ZIP: $f" }
+            $content = Get-Content -Path $p -Raw -Encoding UTF8
+            if ($content -notmatch "PC-ANONIMO") { throw "$f não contém PC-ANONIMO" }
+            if ($env:COMPUTERNAME -and $content -match [regex]::Escape($env:COMPUTERNAME)) {
+              throw "Vazamento de COMPUTERNAME em $f"
+            }
           }
           Write-Host "[OK] Teste automatizado aprovado: $($zip.Name)"
 

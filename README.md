@@ -46,15 +46,30 @@ Desenvolvida pela **[PRD Tech](https://instagram.com/prd.tech)** para pré-diagn
 
 ---
 
-## 🛠️ Como Compilar do Zero (Zero Dependências Externas)
+## 🛠️ Como Compilar e Contribuir
 
-Não exige Visual Studio nem instalação de SDK extra — usa o compilador `.NET Framework 4.8` nativo do Windows 10/11:
+### Opção 1 — Zero Dependências (Compilador nativo do Windows)
+Não exige Visual Studio nem instalação de SDK extra — usa o `.NET Framework 4.8` nativo do Windows 10/11:
 
 ```powershell
+# Compilar o executável em dist\PRDTechDiagnostico.exe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+
+# Rodar a suíte de testes unitários (Analyzer + Modo Privacidade)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test.ps1
 ```
 
-O executável final será gerado em `dist\PRDTechDiagnostico.exe`.
+### Opção 2 — Visual Studio / VS Code (com IntelliSense e Debug)
+Abra o arquivo `PRDTechDiagnostico.csproj` no Visual Studio ou VS Code (C# Dev Kit), ou rode `dotnet build`.
+> *Nota para contribuidores:* o projeto usa `<LangVersion>5</LangVersion>` para manter 100% de compatibilidade com a compilação leve via `csc.exe` (`build.ps1`). Todo PR passa automaticamente por validação de build (`build.ps1` + `dotnet build`), testes unitários e auditoria do Modo Privacidade no GitHub Actions.
+
+### Estrutura do Código
+* `src/Models.cs` — modelos de dados do diagnóstico.
+* `src/Collectors/` — coletores somente leitura separados por domínio (`HardwareCollector`, `StorageCollector`, `SettingsAndProcessesCollector`, `HealthSecurityNetworkCollector`).
+* `src/Analyzer.cs` — motor determinístico de regras e nota 0–100.
+* `src/ReportExporter.cs` — geração de HTML, TXT, JSON, `.ZIP` e máscara do Modo Privacidade.
+* `src/UiTheme.cs` e `src/MainWindow.cs` — interface WPF escura PRD Tech.
+* `tests/UnitTests.cs` — testes unitários das regras e anonimização.
 
 ---
 
@@ -63,7 +78,7 @@ O executável final será gerado em `dist\PRDTechDiagnostico.exe`.
 * **100% local e somente leitura:** o relatório só sai do PC se o próprio usuário exportar o `.ZIP`/HTML e enviar manualmente.
 * **Build transparente via GitHub Actions:** os executáveis oficiais da aba **Releases** são compilados automaticamente pelos servidores do GitHub diretamente a partir do código aberto em `src/` (confira o workflow em `.github/workflows/release.yml`).
 * **Verificação por SHA-256:** toda Release acompanha o arquivo `SHA256SUMS.txt` para confirmar que o executável baixado é idêntico ao compilado pelo GitHub (`Get-FileHash .\PRDTechDiagnostico.exe -Algorithm SHA256`).
-* **Código aberto (MIT):** qualquer pessoa pode auditar `src/Collectors.cs`, ler nossa [Política de Segurança](SECURITY.md) e compilar o `.exe` localmente com `.\build.ps1`.
+* **Código aberto (MIT):** qualquer pessoa pode auditar `src/Collectors/`, ler nossa [Política de Segurança](SECURITY.md) e compilar o `.exe` localmente com `.\build.ps1`.
 
 ---
 

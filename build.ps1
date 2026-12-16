@@ -20,14 +20,8 @@ $csc = Join-Path $fw "csc.exe"
 $outExe = Join-Path $distDir "PRDTechDiagnostico.exe"
 $manifest = Join-Path $srcDir "app.manifest"
 
-$csFiles = @(
-    (Join-Path $srcDir "Models.cs"),
-    (Join-Path $srcDir "Collectors.cs"),
-    (Join-Path $srcDir "Analyzer.cs"),
-    (Join-Path $srcDir "ReportExporter.cs"),
-    (Join-Path $srcDir "MainWindow.cs"),
-    (Join-Path $srcDir "Program.cs")
-)
+$csFiles = @(Get-ChildItem -Path $srcDir -Filter "*.cs" -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName })
+if ($csFiles.Count -eq 0) { throw "Nenhum arquivo .cs encontrado em: $srcDir" }
 
 $argsList = @(
     "/nologo",

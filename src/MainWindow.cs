@@ -1,33 +1,31 @@
 using System;
 using System.Diagnostics;
-using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace PRDTech.Diagnostico
 {
     public class MainWindow : Window
     {
-        private static readonly Brush BgDark = BrushFromHex("#0B0B0F");
-        private static readonly Brush CardBg = BrushFromHex("#14141C");
-        private static readonly Brush CardBgAlt = BrushFromHex("#1B1B29");
-        private static readonly Brush BorderSubtle = BrushFromHex("#27273A");
-        private static readonly Brush PurpleMain = BrushFromHex("#8B5CF6");
-        private static readonly Brush PurpleSoft = BrushFromHex("#C4B5FD");
-        private static readonly Brush TextPrimary = BrushFromHex("#F3F4F6");
-        private static readonly Brush TextMuted = BrushFromHex("#9CA3AF");
-        private static readonly Brush OkColor = BrushFromHex("#10B981");
-        private static readonly Brush OkBg = BrushFromHex("#06291E");
-        private static readonly Brush WarnColor = BrushFromHex("#F59E0B");
-        private static readonly Brush WarnBg = BrushFromHex("#2E2105");
-        private static readonly Brush CritColor = BrushFromHex("#EF4444");
-        private static readonly Brush CritBg = BrushFromHex("#2D0C0C");
+        private static readonly Brush BgDark = UiTheme.BgDark;
+        private static readonly Brush CardBg = UiTheme.CardBg;
+        private static readonly Brush CardBgAlt = UiTheme.CardBgAlt;
+        private static readonly Brush BorderSubtle = UiTheme.BorderSubtle;
+        private static readonly Brush PurpleMain = UiTheme.PurpleMain;
+        private static readonly Brush PurpleSoft = UiTheme.PurpleSoft;
+        private static readonly Brush TextPrimary = UiTheme.TextPrimary;
+        private static readonly Brush TextMuted = UiTheme.TextMuted;
+        private static readonly Brush OkColor = UiTheme.OkColor;
+        private static readonly Brush OkBg = UiTheme.OkBg;
+        private static readonly Brush WarnColor = UiTheme.WarnColor;
+        private static readonly Brush WarnBg = UiTheme.WarnBg;
+        private static readonly Brush CritColor = UiTheme.CritColor;
+        private static readonly Brush CritBg = UiTheme.CritBg;
 
         private DiagnosticReport _report;
         private bool _isRunning;
@@ -91,7 +89,7 @@ namespace PRDTech.Diagnostico
 
             StackPanel brandBox = new StackPanel { Orientation = Orientation.Vertical };
             StackPanel brandTitle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Image logoImg = TryLoadEmbeddedLogo();
+            Image logoImg = UiTheme.TryLoadEmbeddedLogo();
             if (logoImg != null)
             {
                 logoImg.Height = 28;
@@ -103,8 +101,8 @@ namespace PRDTech.Diagnostico
                 brandTitle.Children.Add(new TextBlock { Text = "PRD ", FontSize = 22, FontWeight = FontWeights.ExtraBold, Foreground = TextPrimary });
                 brandTitle.Children.Add(new TextBlock { Text = "TECH", FontSize = 22, FontWeight = FontWeights.ExtraBold, Foreground = PurpleMain });
             }
-            brandTitle.Children.Add(MakePill("100% Somente Leitura", BrushFromHex("#1E1633"), PurpleSoft, new Thickness(12, 0, 0, 0)));
-            brandTitle.Children.Add(MakePill("v0.1", CardBgAlt, TextMuted, new Thickness(6, 0, 0, 0)));
+            brandTitle.Children.Add(UiTheme.MakePill("100% Somente Leitura", UiTheme.BrushFromHex("#1E1633"), PurpleSoft, new Thickness(12, 0, 0, 0)));
+            brandTitle.Children.Add(UiTheme.MakePill("v0.1", CardBgAlt, TextMuted, new Thickness(6, 0, 0, 0)));
             brandBox.Children.Add(brandTitle);
             brandBox.Children.Add(new TextBlock
             {
@@ -267,13 +265,13 @@ namespace PRDTech.Diagnostico
             _resultsContainer.Children.Add(_cardsGrid);
 
             // Tabs com estilo escuro PRD Tech
-            TabControl tabs = BuildDarkTabControl();
+            TabControl tabs = UiTheme.BuildDarkTabControl();
 
-            TabItem tabFindings = MakeDarkTabItem("Pontos Encontrados & Recomendações");
+            TabItem tabFindings = UiTheme.MakeDarkTabItem("Pontos Encontrados & Recomendações");
             _findingsList = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             tabFindings.Content = _findingsList;
 
-            TabItem tabRaw = MakeDarkTabItem("Relatório Técnico Completo (Logs)");
+            TabItem tabRaw = UiTheme.MakeDarkTabItem("Relatório Técnico Completo (Logs)");
             _txtRawReport = new TextBox
             {
                 IsReadOnly = true,
@@ -363,78 +361,6 @@ namespace PRDTech.Diagnostico
             root.Children.Add(footer);
 
             Content = root;
-        }
-
-        private TabControl BuildDarkTabControl()
-        {
-            TabControl tc = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            ControlTemplate tpl = new ControlTemplate(typeof(TabControl));
-            FrameworkElementFactory grid = new FrameworkElementFactory(typeof(Grid));
-            FrameworkElementFactory r0 = new FrameworkElementFactory(typeof(RowDefinition));
-            r0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-            FrameworkElementFactory r1 = new FrameworkElementFactory(typeof(RowDefinition));
-            r1.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-            grid.AppendChild(r0);
-            grid.AppendChild(r1);
-
-            FrameworkElementFactory headerBorder = new FrameworkElementFactory(typeof(Border));
-            headerBorder.SetValue(Border.BorderBrushProperty, BorderSubtle);
-            headerBorder.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1));
-            headerBorder.SetValue(Grid.RowProperty, 0);
-            FrameworkElementFactory tabPanel = new FrameworkElementFactory(typeof(TabPanel));
-            tabPanel.SetValue(Panel.IsItemsHostProperty, true);
-            headerBorder.AppendChild(tabPanel);
-            grid.AppendChild(headerBorder);
-
-            FrameworkElementFactory contentPres = new FrameworkElementFactory(typeof(ContentPresenter));
-            contentPres.SetValue(ContentPresenter.ContentSourceProperty, "SelectedContent");
-            contentPres.SetValue(Grid.RowProperty, 1);
-            grid.AppendChild(contentPres);
-
-            tpl.VisualTree = grid;
-            tc.Template = tpl;
-            return tc;
-        }
-
-        private TabItem MakeDarkTabItem(string headerText)
-        {
-            TabItem ti = new TabItem
-            {
-                Header = headerText,
-                Foreground = TextMuted,
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Cursor = System.Windows.Input.Cursors.Hand
-            };
-
-            ControlTemplate tpl = new ControlTemplate(typeof(TabItem));
-            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
-            bd.Name = "tabBd";
-            bd.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-            bd.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-            bd.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 3));
-            bd.SetValue(Border.PaddingProperty, new Thickness(16, 9, 16, 9));
-            bd.SetValue(Border.MarginProperty, new Thickness(0, 0, 6, 0));
-
-            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
-            cp.SetValue(ContentPresenter.ContentSourceProperty, "Header");
-            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            bd.AppendChild(cp);
-            tpl.VisualTree = bd;
-
-            Trigger sel = new Trigger { Property = TabItem.IsSelectedProperty, Value = true };
-            sel.Setters.Add(new Setter(Border.BorderBrushProperty, PurpleMain, "tabBd"));
-            sel.Setters.Add(new Setter(Border.BackgroundProperty, CardBg, "tabBd"));
-            sel.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
-            tpl.Triggers.Add(sel);
-
-            Trigger hov = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hov.Setters.Add(new Setter(Control.ForegroundProperty, TextPrimary));
-            tpl.Triggers.Add(hov);
-
-            ti.Template = tpl;
-            return ti;
         }
 
         private void OnPrivacyToggleChanged(object sender, RoutedEventArgs e)
@@ -672,88 +598,14 @@ namespace PRDTech.Diagnostico
             catch { }
         }
 
-        private static Image TryLoadEmbeddedLogo()
-        {
-            try
-            {
-                using (Stream st = Assembly.GetExecutingAssembly().GetManifestResourceStream("PRDTech.prd-logo.png"))
-                {
-                    if (st != null)
-                    {
-                        BitmapImage bi = new BitmapImage();
-                        bi.BeginInit();
-                        bi.CacheOption = BitmapCacheOption.OnLoad;
-                        bi.StreamSource = st;
-                        bi.EndInit();
-                        bi.Freeze();
-                        Image img = new Image { Source = bi, Stretch = Stretch.Uniform };
-                        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                        return img;
-                    }
-                }
-            }
-            catch { }
-            return null;
-        }
-
         private static Border MakePill(string text, Brush bg, Brush fg, Thickness margin)
         {
-            return new Border
-            {
-                Background = bg,
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(9, 3, 9, 3),
-                Margin = margin,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = fg }
-            };
+            return UiTheme.MakePill(text, bg, fg, margin);
         }
 
         private static Button MakeButton(string text, Brush bg, Brush fg, bool bold)
         {
-            Button btn = new Button
-            {
-                Content = text,
-                Background = bg,
-                Foreground = fg,
-                BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(14, 8, 14, 8),
-                FontSize = 12.5,
-                FontWeight = bold ? FontWeights.Bold : FontWeights.SemiBold,
-                Cursor = System.Windows.Input.Cursors.Hand
-            };
-
-            ControlTemplate tpl = new ControlTemplate(typeof(Button));
-            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
-            border.Name = "bd";
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
-
-            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
-            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(cp);
-            tpl.VisualTree = border;
-
-            Trigger hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(UIElement.OpacityProperty, 0.88, "bd"));
-            tpl.Triggers.Add(hover);
-
-            Trigger disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.42, "bd"));
-            tpl.Triggers.Add(disabled);
-
-            btn.Template = tpl;
-            return btn;
-        }
-
-        private static SolidColorBrush BrushFromHex(string hex)
-        {
-            return (SolidColorBrush)(new BrushConverter().ConvertFrom(hex));
+            return UiTheme.MakeButton(text, bg, fg, bold);
         }
     }
 }

@@ -1,12 +1,58 @@
 using System;
 using System.Diagnostics;
 using System.Management;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace PRDTech.Diagnostico
 {
     public static partial class Collectors
     {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern uint GetFirmwareEnvironmentVariable(string lpName, string lpGuid, IntPtr pBuffer, uint nSize);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
+
+        private const int ENUM_CURRENT_SETTINGS = -1;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public ushort dmSpecVersion;
+            public ushort dmDriverVersion;
+            public ushort dmSize;
+            public ushort dmDriverExtra;
+            public uint dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public uint dmDisplayOrientation;
+            public uint dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public ushort dmLogPixels;
+            public uint dmBitsPerPel;
+            public uint dmPelsWidth;
+            public uint dmPelsHeight;
+            public uint dmDisplayFlags;
+            public uint dmDisplayFrequency;
+            public uint dmICMMethod;
+            public uint dmICMIntent;
+            public uint dmMediaType;
+            public uint dmDitherType;
+            public uint dmReserved1;
+            public uint dmReserved2;
+            public uint dmPanningWidth;
+            public uint dmPanningHeight;
+        }
+
         private static void CollectOsAndContext(DiagnosticReport r)
         {
             try
@@ -121,7 +167,12 @@ namespace PRDTech.Diagnostico
                         string rd = SafeStr(mo["ReleaseDate"]);
                         if (!string.IsNullOrEmpty(rd) && rd.Length >= 8)
                         {
-                            try { r.BiosDate = ManagementDateTimeConverter.ToDateTime(rd).ToString("dd/MM/yyyy"); }
+                            try
+                            {
+                                DateTime biosDt = ManagementDateTimeConverter.ToDateTime(rd);
+                                r.BiosDate = biosDt.ToString("dd/MM/yyyy");
+                                r.BiosAgeYears = (int)Math.Max(0, Math.Floor((DateTime.Now - biosDt).TotalDays / 365.25));
+                            }
                             catch { r.BiosDate = rd.Substring(0, 8); }
                         }
                         break;
@@ -129,6 +180,10 @@ namespace PRDTech.Diagnostico
                 }
             }
             catch { }
+
+            // Firmware (UEFI, Secure Boot, TPM) e Monitor (Hz real suportado)
+            CollectFirmwareStatus(r);
+            CollectMonitorRefreshRates(r);
 
             // CPU
             try
@@ -164,10 +219,10 @@ namespace PRDTech.Diagnostico
                 r.OsArch = Environment.Is64BitOperatingSystem ? "64 bits" : "32 bits";
             }
 
-            // Pentes de RAM
+            // Pentes de RAM (+ geracao DDR via SMBIOSMemoryType)
             try
             {
-                using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT DeviceLocator, Capacity, ConfiguredClockSpeed, Speed, Manufacturer FROM Win32_PhysicalMemory"))
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT DeviceLocator, Capacity, ConfiguredClockSpeed, Speed, Manufacturer, SMBIOSMemoryType FROM Win32_PhysicalMemory"))
                 {
                     foreach (ManagementObject mo in s.Get())
                     {
@@ -177,6 +232,7 @@ namespace PRDTech.Diagnostico
                         st.ConfiguredClockMHz = SafeInt(mo["ConfiguredClockSpeed"]);
                         st.SpeedMHz = SafeInt(mo["Speed"]);
                         st.Manufacturer = SafeStr(mo["Manufacturer"]).Trim();
+                        st.DdrGeneration = MapDdrType(SafeInt(mo["SMBIOSMemoryType"]));
                         r.RamSticks.Add(st);
                     }
                 }
@@ -224,6 +280,130 @@ namespace PRDTech.Diagnostico
                 }
             }
             catch { }
+
+            if (r.Gpus.Count > 0)
+            {
+                bool allBasic = true;
+                foreach (GpuInfo g in r.Gpus)
+                {
+                    if (g.Name.IndexOf("Basic Display", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        g.Name.IndexOf("Vídeo Básico", StringComparison.OrdinalIgnoreCase) < 0 &&
+                        g.Name.IndexOf("Video Basico", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        allBasic = false;
+                        break;
+                    }
+                }
+                r.HasBasicDisplayAdapter = allBasic;
+            }
+        }
+
+        private static void CollectFirmwareStatus(DiagnosticReport r)
+        {
+            // Modo UEFI vs Legacy
+            try
+            {
+                GetFirmwareEnvironmentVariable("", "{00000000-0000-0000-0000-000000000000}", IntPtr.Zero, 0);
+                int err = Marshal.GetLastWin32Error();
+                r.BootMode = (err == 1) ? "Legacy (BIOS)" : "UEFI";
+            }
+            catch
+            {
+                r.BootMode = "Desconhecido";
+            }
+
+            // Secure Boot
+            int? sb = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled");
+            if (sb.HasValue)
+            {
+                r.SecureBootState = sb.Value == 1 ? "Ativado" : "Desativado";
+                if (r.BootMode == "Desconhecido") r.BootMode = "UEFI";
+            }
+            else if (r.BootMode == "Legacy (BIOS)")
+            {
+                r.SecureBootState = "Indisponível (Legacy)";
+            }
+            else
+            {
+                r.SecureBootState = "Desativado / Indisponível";
+            }
+
+            // TPM 2.0 (requer Admin no namespace Security\MicrosoftTpm)
+            r.TpmState = "Requer Admin / Não verificado";
+            try
+            {
+                ManagementScope tpmScope = new ManagementScope(@"\\.\root\CIMV2\Security\MicrosoftTpm");
+                tpmScope.Connect();
+                bool found = false;
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher(tpmScope, new ObjectQuery("SELECT SpecVersion, IsEnabled_InitialValue, IsActivated_InitialValue FROM Win32_Tpm")))
+                {
+                    foreach (ManagementObject mo in s.Get())
+                    {
+                        found = true;
+                        string spec = SafeStr(mo["SpecVersion"]).Trim();
+                        bool enabled = SafeBool(mo["IsEnabled_InitialValue"]);
+                        bool activated = SafeBool(mo["IsActivated_InitialValue"]);
+                        string ver = spec.StartsWith("2.") ? "TPM 2.0" : (spec.StartsWith("1.") ? "TPM 1.2" : ("TPM " + spec));
+                        r.TpmState = (enabled && activated) ? (ver + " Ativo") : (ver + " (Desativado)");
+                        break;
+                    }
+                }
+                if (!found) r.TpmState = "Ausente / Desativado";
+            }
+            catch
+            {
+                // Dica basica via servico TPM quando nao for Admin
+                int? tpmStart = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\TPM", "Start");
+                if (tpmStart.HasValue && tpmStart.Value <= 3)
+                {
+                    r.TpmState = "Driver TPM presente (use Admin para versão)";
+                }
+            }
+        }
+
+        private static void CollectMonitorRefreshRates(DiagnosticReport r)
+        {
+            try
+            {
+                DEVMODE cur = new DEVMODE();
+                cur.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+                if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref cur))
+                {
+                    r.MonitorCurrentHz = (int)cur.dmDisplayFrequency;
+                    r.MonitorResolution = string.Format("{0}x{1}", cur.dmPelsWidth, cur.dmPelsHeight);
+                    int maxHz = (int)cur.dmDisplayFrequency;
+
+                    DEVMODE mode = new DEVMODE();
+                    mode.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+                    for (int i = 0; i < 600; i++)
+                    {
+                        if (!EnumDisplaySettings(null, i, ref mode)) break;
+                        if (mode.dmPelsWidth == cur.dmPelsWidth &&
+                            mode.dmPelsHeight == cur.dmPelsHeight &&
+                            mode.dmBitsPerPel == cur.dmBitsPerPel &&
+                            (int)mode.dmDisplayFrequency > maxHz &&
+                            (int)mode.dmDisplayFrequency <= 540)
+                        {
+                            maxHz = (int)mode.dmDisplayFrequency;
+                        }
+                    }
+                    r.MonitorMaxSupportedHz = maxHz;
+                }
+            }
+            catch { }
+        }
+
+        private static string MapDdrType(int smbiosType)
+        {
+            switch (smbiosType)
+            {
+                case 24: return "DDR3";
+                case 26: return "DDR4";
+                case 30: return "LPDDR4";
+                case 34: return "DDR5";
+                case 35: return "LPDDR5";
+                default: return "";
+            }
         }
 
         private static void TryQueryNvidiaSmi(out string tempC, out string usedMB, out string totalMB)

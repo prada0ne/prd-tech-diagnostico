@@ -33,26 +33,27 @@ namespace PRDTech.Diagnostico
             ReportProgress(onProgress, 8, "Coletando informações do sistema operacional e bateria...");
             CollectOsAndContext(r);
 
-            ReportProgress(onProgress, 20, "Identificando placa-mãe, CPU, memória RAM e GPU...");
+            ReportProgress(onProgress, 20, "Identificando placa-mãe, BIOS/UEFI, CPU, RAM, GPU e monitor...");
             CollectHardware(r);
 
-            ReportProgress(onProgress, 36, "Verificando discos físicos, SMART e espaço livre...");
+            ReportProgress(onProgress, 35, "Verificando discos físicos, SMART, TRIM e espaço livre...");
             CollectStorage(r);
 
-            ReportProgress(onProgress, 50, "Analisando configurações do Windows, energia e jogos...");
+            ReportProgress(onProgress, 48, "Analisando configurações do Windows, efeitos visuais e jogos...");
             CollectSettings(r);
 
-            ReportProgress(onProgress, 64, "Verificando processos ativos, inicialização e conflitos...");
+            ReportProgress(onProgress, 60, "Verificando processos ativos, inicialização e apps pré-instalados...");
             CollectProcessesStartupAndHooks(r);
+            CollectDebloatInventory(r);
 
-            ReportProgress(onProgress, 74, "Medindo arquivos temporários e caches (somente leitura)...");
+            ReportProgress(onProgress, 72, "Medindo arquivos temporários e caches (somente leitura)...");
             CollectCleanupOpportunities(r);
 
-            ReportProgress(onProgress, 84, "Lendo logs do Windows (BSOD, WHEA, drivers, antivírus e updates)...");
+            ReportProgress(onProgress, 82, "Lendo logs do Windows (BSOD, WHEA, drivers, antivírus e updates)...");
             CollectHealthAndLogs(r);
             CollectSecurityAndUpdates(r);
 
-            ReportProgress(onProgress, 94, "Verificando adaptadores de rede e DNS...");
+            ReportProgress(onProgress, 92, "Verificando rede (Ethernet/Wi-Fi, DNS e ping local no roteador)...");
             CollectNetwork(r);
 
             ReportProgress(onProgress, 98, "Calculando diagnóstico e semáforo PRD Tech...");

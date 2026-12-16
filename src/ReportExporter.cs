@@ -115,21 +115,28 @@ namespace PRDTech.Diagnostico
             }
             sb.AppendLine(string.Format("Equipamento: {0} | Uptime: {1}", equip, r.UptimeFormatted));
             sb.AppendLine(string.Format("Placa-Mãe  : {0} | BIOS: {1} ({2})", r.Motherboard, r.BiosVersion, r.BiosDate));
+            sb.AppendLine(string.Format("Firmware   : {0} | Secure Boot: {1} | TPM: {2}", r.BootMode, r.SecureBootState, r.TpmState));
             sb.AppendLine(string.Format("CPU        : {0} ({1}C/{2}T, {3} MHz, Carga {4}%, Virtualização={5})", r.CpuName, r.CpuCores, r.CpuThreads, r.CpuMaxClockMHz, r.CpuLoadPct, r.VirtualizationEnabled));
             sb.AppendLine(string.Format("RAM        : {0} GB usados / {1} GB totais ({2}% em uso, {3} GB livres)", r.RamUsedGB, r.RamTotalGB, r.RamUsedPct, r.RamFreeGB));
             foreach (RamStickInfo st in r.RamSticks)
             {
-                sb.AppendLine(string.Format("  - Slot {0}: {1} GB @ {2} MHz (Nominal {3} MHz) [{4}]", st.Slot, st.CapacityGB, st.ConfiguredClockMHz, st.SpeedMHz, st.Manufacturer));
+                string ddr = !string.IsNullOrEmpty(st.DdrGeneration) ? (st.DdrGeneration + " ") : "";
+                sb.AppendLine(string.Format("  - Slot {0}: {1}{2} GB @ {3} MHz (Nominal {4} MHz) [{5}]", st.Slot, ddr, st.CapacityGB, st.ConfiguredClockMHz, st.SpeedMHz, st.Manufacturer));
             }
             foreach (GpuInfo g in r.Gpus)
             {
                 string nv = !string.IsNullOrEmpty(g.NvidiaVramTotalMB) ? string.Format(" | NVIDIA {0}°C, VRAM {1}/{2} MB", g.NvidiaTempC, g.NvidiaVramUsedMB, g.NvidiaVramTotalMB) : "";
                 sb.AppendLine(string.Format("GPU        : {0} | Driver {1} ({2}) | {3}x{4} @ {5} Hz{6}", g.Name, g.DriverVersion, g.DriverDate, g.Width, g.Height, g.RefreshRateHz, nv));
             }
+            if (r.MonitorCurrentHz > 0)
+            {
+                sb.AppendLine(string.Format("Monitor    : {0} @ {1} Hz (Máximo suportado nesta resolução: {2} Hz)", r.MonitorResolution, r.MonitorCurrentHz, r.MonitorMaxSupportedHz));
+            }
             sb.AppendLine();
 
             sb.AppendLine("--- 2. ARMAZENAMENTO ---");
-            sb.AppendLine(string.Format("Disco do Sistema (C:): {0} | Hibernação: {1}", r.SystemDriveMediaType, r.HasHiberfil ? r.HiberfilGB + " GB" : "Desativada"));
+            string pfTxt = r.PagefileTotalGB < 0 ? "N/D" : (r.PagefileTotalGB == 0 ? "Desativada (0 GB)" : r.PagefileTotalGB + " GB");
+            sb.AppendLine(string.Format("Disco do Sistema (C:): {0} | Hibernação: {1} | TRIM SSD: {2} | Pagefile: {3}", r.SystemDriveMediaType, r.HasHiberfil ? r.HiberfilGB + " GB" : "Desativada", r.SsdTrimState, pfTxt));
             foreach (PhysicalDiskInfo d in r.PhysicalDisks)
             {
                 string smart = (!string.IsNullOrEmpty(d.SmartTempC) || !string.IsNullOrEmpty(d.SmartPowerOnHours))
@@ -145,9 +152,14 @@ namespace PRDTech.Diagnostico
 
             sb.AppendLine("--- 3. CONFIGURAÇÕES WINDOWS, SEGURANÇA & JOGOS ---");
             sb.AppendLine(string.Format("Antivírus: {0} ({1}) | Último Windows Update: {2}", r.AntivirusName, r.AntivirusActive ? "Ativo" : "Verificar", string.IsNullOrEmpty(r.LastWindowsUpdateDate) ? "N/D" : r.LastWindowsUpdateDate + " (" + r.DaysSinceLastUpdate + " dias atrás)"));
-            sb.AppendLine(string.Format("Energia: {0} | Modo Jogo: {1} | GameDVR: {2} | HAGS: {3}", r.ActivePowerPlan, r.GameModeState, r.GameDvrState, r.HagsState));
+            sb.AppendLine(string.Format("Energia: {0} | Inicialização Rápida: {1} | Modo Jogo: {2} | GameDVR: {3} | HAGS: {4}", r.ActivePowerPlan, r.FastStartupState, r.GameModeState, r.GameDvrState, r.HagsState));
             sb.AppendLine(string.Format("Edge 2º Plano: {0} | Mouse Accel: {1} | Sensor Armaz.: {2}", r.EdgeBackgroundState, r.MouseAccelState, r.StorageSenseState));
-            sb.AppendLine(string.Format("Transparência: {0} | Telemetria(DiagTrack): {1} | VBS: {2}", r.TransparencyState, r.TelemetryServiceState, r.VbsStatus));
+            sb.AppendLine(string.Format("Efeitos Visuais: {0} | Animações: {1} | Transparência: {2} | ClearType: {3}", r.VisualEffectsMode, r.WindowAnimationsEnabled ? "Ativas" : "Desativadas", r.TransparencyState, r.FontSmoothingEnabled ? "Ativo" : "Desativado"));
+            if (!string.IsNullOrEmpty(r.VisualEffectsGainNote))
+            {
+                sb.AppendLine("  Nota Visual : " + r.VisualEffectsGainNote);
+            }
+            sb.AppendLine(string.Format("Apps 2º Plano: {0} | Sugestões Windows: {1} | Telemetria: {2} | VBS: {3}", r.BackgroundAppsPolicy, r.WindowsSuggestionsState, r.TelemetryServiceState, r.VbsStatus));
             sb.AppendLine();
 
             sb.AppendLine("--- 4. SAÚDE, LOGS (30 DIAS) & DISPOSITIVOS ---");
@@ -206,14 +218,39 @@ namespace PRDTech.Diagnostico
             }
             sb.AppendLine();
 
-            sb.AppendLine("--- 8. REDE ---");
-            foreach (NetworkAdapterInfo n in r.NetworkAdapters)
+            sb.AppendLine("--- 8. INVENTÁRIO DE DEBLOAT (SOMENTE VISUALIZAÇÃO) ---");
+            if (r.DetectedBloatApps.Count == 0)
             {
-                sb.AppendLine(string.Format("  - {0} ({1}): {2} Mbps | DNS: {3}", n.Name, n.Description, n.SpeedMbps, n.DnsServers));
+                sb.AppendLine("  Nenhum app OEM/trial pesado conhecido detectado.");
+            }
+            else
+            {
+                foreach (BloatAppInfo b in r.DetectedBloatApps)
+                {
+                    sb.AppendLine(string.Format("  - {0} [{1}] ({2})", b.Name, b.Category, b.Source));
+                }
             }
             sb.AppendLine();
 
-            sb.AppendLine("--- 9. ACHADOS E RECOMENDAÇÕES (SEMÁFORO) ---");
+            sb.AppendLine("--- 9. REDE (100% LOCAL / LAN) ---");
+            foreach (NetworkAdapterInfo n in r.NetworkAdapters)
+            {
+                string kind = string.IsNullOrEmpty(n.AdapterKind) ? "Rede" : n.AdapterKind;
+                string dnsHint = string.IsNullOrEmpty(n.DnsProviderHint) ? "" : (" [" + n.DnsProviderHint + "]");
+                sb.AppendLine(string.Format("  - [{0}] {1} ({2}): {3} Mbps | DNS: {4}{5}", kind, n.Name, n.Description, n.SpeedMbps, n.DnsServers, dnsHint));
+            }
+            if (!string.IsNullOrEmpty(r.WifiBand) || r.WifiSignalPct >= 0)
+            {
+                sb.AppendLine(string.Format("  Wi-Fi       : Banda {0} | Sinal: {1}", string.IsNullOrEmpty(r.WifiBand) ? "N/D" : r.WifiBand, r.WifiSignalPct >= 0 ? r.WifiSignalPct + "%" : "N/D"));
+            }
+            if (!string.IsNullOrEmpty(r.GatewayPingSummary))
+            {
+                sb.AppendLine("  Ping Roteador: " + r.GatewayPingSummary);
+            }
+            sb.AppendLine("  Proxy Manual : " + (r.ProxyEnabled ? "Ativado" : "Desativado"));
+            sb.AppendLine();
+
+            sb.AppendLine("--- 10. ACHADOS E RECOMENDAÇÕES (SEMÁFORO) ---");
             if (r.Findings.Count == 0)
             {
                 sb.AppendLine("  Nenhum gargalo crítico ou alerta relevante encontrado!");
@@ -343,6 +380,7 @@ namespace PRDTech.Diagnostico
             sb.AppendLine("<table><tr><th>Item</th><th>Detalhes Coletados</th></tr>");
             sb.AppendLine("<tr><td>Sistema Operacional</td><td>" + Esc(r.OsCaption + " " + r.OsDisplayVersion + " (Build " + r.OsBuild + ", " + r.OsArch + ")") + "</td></tr>");
             sb.AppendLine("<tr><td>Placa-Mãe &amp; BIOS</td><td>" + Esc(r.Motherboard + " | BIOS " + r.BiosVersion + " (" + r.BiosDate + ")") + "</td></tr>");
+            sb.AppendLine("<tr><td>Firmware &amp; Boot</td><td>" + Esc(string.Format("Modo: {0} | Secure Boot: {1} | TPM: {2} | Inicialização Rápida: {3}", r.BootMode, r.SecureBootState, r.TpmState, r.FastStartupState)) + "</td></tr>");
             sb.AppendLine("<tr><td>Processador</td><td>" + Esc(string.Format("{0} ({1} núcleos / {2} threads, {3} MHz)", r.CpuName, r.CpuCores, r.CpuThreads, r.CpuMaxClockMHz)) + "</td></tr>");
             sb.AppendLine("<tr><td>Memória RAM</td><td>" + Esc(string.Format("{0} GB usados / {1} GB totais ({2}%) — {3} pente(s)", r.RamUsedGB, r.RamTotalGB, r.RamUsedPct, r.RamSticks.Count)) + "</td></tr>");
             if (r.IsLaptop)
@@ -356,8 +394,21 @@ namespace PRDTech.Diagnostico
             {
                 sb.AppendLine("<tr><td>Placa de Vídeo</td><td>" + Esc(string.Format("{0} | Driver {1} ({2}) | {3}x{4} @ {5} Hz", g.Name, g.DriverVersion, g.DriverDate, g.Width, g.Height, g.RefreshRateHz)) + "</td></tr>");
             }
+            if (r.MonitorCurrentHz > 0)
+            {
+                sb.AppendLine("<tr><td>Monitor (Taxa Real)</td><td>" + Esc(string.Format("{0} @ {1} Hz (Máx. suportado: {2} Hz)", r.MonitorResolution, r.MonitorCurrentHz, r.MonitorMaxSupportedHz)) + "</td></tr>");
+            }
             sb.AppendLine("<tr><td>Segurança &amp; Updates</td><td>" + Esc(string.Format("Antivírus: {0} ({1}) | Último Update: {2}", r.AntivirusName, r.AntivirusActive ? "Ativo" : "Verificar", string.IsNullOrEmpty(r.LastWindowsUpdateDate) ? "N/D" : r.LastWindowsUpdateDate)) + "</td></tr>");
             sb.AppendLine("<tr><td>Energia &amp; Jogos</td><td>" + Esc(string.Format("Plano: {0} | Modo Jogo: {1} | GameDVR: {2} | HAGS: {3} | Edge 2º Plano: {4}", r.ActivePowerPlan, r.GameModeState, r.GameDvrState, r.HagsState, r.EdgeBackgroundState)) + "</td></tr>");
+            string vfxDesc = string.Format("{0} (Animações: {1} | Transparência: {2} | ClearType: {3})", r.VisualEffectsMode, r.WindowAnimationsEnabled ? "On" : "Off", r.TransparencyState, r.FontSmoothingEnabled ? "On" : "Off");
+            if (!string.IsNullOrEmpty(r.VisualEffectsGainNote)) vfxDesc += " — " + r.VisualEffectsGainNote;
+            sb.AppendLine("<tr><td>Efeitos Visuais</td><td>" + Esc(vfxDesc) + "</td></tr>");
+            string netRow = r.NetworkAdapters.Count > 0
+                ? string.Join(" ; ", r.NetworkAdapters.Select(n => string.Format("{0} {1} Mbps (DNS: {2})", n.AdapterKind, n.SpeedMbps, n.DnsProviderHint)).ToArray())
+                : "Nenhum adaptador ativo";
+            if (!string.IsNullOrEmpty(r.WifiBand)) netRow += " | Wi-Fi: " + r.WifiBand + (r.WifiSignalPct >= 0 ? " (" + r.WifiSignalPct + "%)" : "");
+            if (!string.IsNullOrEmpty(r.GatewayPingSummary)) netRow += " | Roteador: " + r.GatewayPingSummary;
+            sb.AppendLine("<tr><td>Rede (LAN)</td><td>" + Esc(netRow) + "</td></tr>");
             sb.AppendLine("<tr><td>Estabilidade (30 dias)</td><td>" + Esc(string.Format("BSOD: {0} | WHEA: {1} | Deslig. Inesperados: {2} | Resets GPU: {3} | Erros Disco: {4}", r.BsodCount30d, r.WheaCount30d, r.UnexpectedShutdownCount30d, r.GpuTdrCount30d, r.DiskErrorCount30d)) + "</td></tr>");
             sb.AppendLine("</table>");
 
@@ -384,6 +435,17 @@ namespace PRDTech.Diagnostico
                 foreach (ProcessRamInfo p in r.TopProcessesByRam.Take(10))
                 {
                     sb.AppendLine("<tr><td>" + Esc(p.Name) + "</td><td>" + p.Count + "</td><td>" + p.RamMB.ToString("F1") + " MB</td></tr>");
+                }
+                sb.AppendLine("</table>");
+            }
+
+            if (r.DetectedBloatApps.Count > 0)
+            {
+                sb.AppendLine("<div class=\"sec-title\">Apps Pré-instalados / OEM Detectados (Revisão de Debloat — Somente Leitura)</div>");
+                sb.AppendLine("<table><tr><th>Aplicativo</th><th>Categoria</th><th>Origem</th></tr>");
+                foreach (BloatAppInfo b in r.DetectedBloatApps)
+                {
+                    sb.AppendLine("<tr><td>" + Esc(b.Name) + "</td><td>" + Esc(b.Category) + "</td><td>" + Esc(b.Source) + "</td></tr>");
                 }
                 sb.AppendLine("</table>");
             }

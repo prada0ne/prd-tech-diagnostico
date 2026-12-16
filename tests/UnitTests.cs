@@ -27,6 +27,12 @@ namespace PRDTech.Diagnostico.Tests
             RunTest("Modo Privacidade oculta PC e usuário em TXT, HTML, JSON e ZIP", TestPrivacyModeMasksAllExports);
             RunTest("Modo Bancada (anonymize=false) preserva nome do PC e usuário", TestBenchModeKeepsIdentity);
             RunTest("Resumo rápido e relatórios nunca expõem WhatsApp/wa.me e mantêm @prd.tech", TestPublicBrandOnlyNoWhatsApp);
+            RunTest("v0.2: XMP/DDR5, Legacy BIOS, Secure Boot e BIOS antiga", TestRamXmpAndFirmwareChecks);
+            RunTest("v0.2: Monitor 144Hz limitado em 60Hz e Adaptador Básico Microsoft", TestMonitorAndBasicDisplayAdapter);
+            RunTest("v0.2: TRIM desativado em SSD e Pagefile 0 GB", TestTrimAndPagefileChecks);
+            RunTest("v0.2: Rede Ethernet 100Mbps, Wi-Fi 2.4GHz/sinal fraco, ping LAN e Proxy", TestNetworkChecks);
+            RunTest("v0.2: Efeitos visuais honestos (PC básico vs gamer) e ClearType", TestVisualEffectsHonestAssessment);
+            RunTest("v0.2: Inventário de Debloat (OEM/Trial) aparece nos achados e no HTML/TXT", TestDebloatInventoryAndExport);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Resultado: {0} passou(aram) | {1} falhou(aram)", _passed, _failed));
@@ -77,6 +83,23 @@ namespace PRDTech.Diagnostico.Tests
             r.VbsStatus = "Desativado";
             r.TotalProcessCount = 110;
             r.StartupItems.Add(new StartupItemInfo { Name = "SecurityHealth", Source = "Sistema (HKLM)", Command = @"C:\Windows\System32\SecurityHealthSystray.exe", Enabled = true });
+            r.BootMode = "UEFI";
+            r.SecureBootState = "Ativado";
+            r.TpmState = "TPM 2.0 Ativo";
+            r.BiosAgeYears = 1;
+            r.SsdTrimState = "Ativado";
+            r.PagefileTotalGB = 4.0;
+            r.FastStartupState = "Desativado";
+            r.MonitorCurrentHz = 144;
+            r.MonitorMaxSupportedHz = 144;
+            r.MonitorResolution = "1920x1080";
+            r.VisualEffectsMode = "Personalizado";
+            r.WindowAnimationsEnabled = true;
+            r.FontSmoothingEnabled = true;
+            r.NetworkAdapters.Add(new NetworkAdapterInfo { Name = "Ethernet", Description = "Realtek PCIe GbE", AdapterKind = "Ethernet", SpeedMbps = 1000, DnsServers = "1.1.1.1", DnsProviderHint = "Cloudflare" });
+            r.GatewayPingAvgMs = 1.0;
+            r.GatewayPingLossPct = 0;
+            r.GatewayPingSummary = "1 ms (0% perda — LAN)";
             return r;
         }
 
@@ -289,6 +312,126 @@ namespace PRDTech.Diagnostico.Tests
                 AssertNotContains(s, "wa.me", "Sem links wa.me");
                 AssertNotContains(s, "WhatsApp", "Sem referências a WhatsApp");
             }
+        }
+
+        private static void TestRamXmpAndFirmwareChecks()
+        {
+            DiagnosticReport r = CreateHealthyDesktop();
+            r.RamSticks[0].DdrGeneration = "DDR5";
+            r.RamSticks[0].ConfiguredClockMHz = 4800;
+            r.RamSticks[0].SpeedMHz = 6000;
+            r.RamSticks[1].DdrGeneration = "DDR5";
+            r.RamSticks[1].ConfiguredClockMHz = 4800;
+            r.RamSticks[1].SpeedMHz = 6000;
+            r.BootMode = "Legacy (BIOS)";
+            r.BiosAgeYears = 4;
+            r.BiosDate = "10/01/2022";
+            Analyzer.Analyze(r);
+
+            // XMP (-4) + Legacy (-4) + BIOS antiga (-2) = 90
+            AssertEqual(90, r.HealthScore, "Score DDR5 sem XMP + Legacy + BIOS antiga");
+            AssertTrue(r.Findings.Any(f => f.Title.IndexOf("XMP/EXPO", StringComparison.OrdinalIgnoreCase) >= 0), "Alerta XMP/EXPO");
+            AssertTrue(r.Findings.Any(f => f.Title.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0), "Alerta Legacy");
+            AssertTrue(r.Findings.Any(f => f.Title.IndexOf("BIOS da placa-mãe antiga", StringComparison.OrdinalIgnoreCase) >= 0), "Alerta BIOS antiga");
+
+            // UEFI com Secure Boot desativado
+            DiagnosticReport rSb = CreateHealthyDesktop();
+            rSb.BootMode = "UEFI";
+            rSb.SecureBootState = "Desativado";
+            Analyzer.Analyze(rSb);
+            AssertEqual(98, rSb.HealthScore, "Secure Boot desativado (-2)");
+        }
+
+        private static void TestMonitorAndBasicDisplayAdapter()
+        {
+            DiagnosticReport rHz = CreateHealthyDesktop();
+            rHz.MonitorCurrentHz = 60;
+            rHz.MonitorMaxSupportedHz = 165;
+            Analyzer.Analyze(rHz);
+
+            AssertEqual(96, rHz.HealthScore, "Monitor 165Hz rodando em 60Hz (-4)");
+            AssertTrue(rHz.Findings.Any(f => f.Title.Contains("165 Hz") && f.Title.Contains("60 Hz")), "Alerta taxa de atualização");
+
+            DiagnosticReport rBasic = CreateHealthyDesktop();
+            rBasic.HasBasicDisplayAdapter = true;
+            Analyzer.Analyze(rBasic);
+
+            AssertEqual(85, rBasic.HealthScore, "Adaptador Básico Microsoft (-15)");
+            AssertTrue(rBasic.Findings.Any(f => f.Severity == Severity.Critical && f.Title.Contains("Adaptador Básico")), "Finding crítico de driver de vídeo");
+        }
+
+        private static void TestTrimAndPagefileChecks()
+        {
+            DiagnosticReport r = CreateHealthyDesktop();
+            r.SsdTrimState = "Desativado";
+            r.PagefileTotalGB = 0;
+            Analyzer.Analyze(r);
+
+            AssertEqual(90, r.HealthScore, "TRIM desativado (-5) + Pagefile 0 (-5)");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("TRIM")), "Alerta TRIM");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("Pagefile")), "Alerta Pagefile");
+        }
+
+        private static void TestNetworkChecks()
+        {
+            DiagnosticReport r = CreateHealthyDesktop();
+            r.NetworkAdapters[0].SpeedMbps = 100;
+            r.WifiBand = "2.4 GHz (802.11n)";
+            r.WifiSignalPct = 42;
+            r.GatewayPingLossPct = 25;
+            r.GatewayPingAvgMs = 18;
+            r.GatewayPingSummary = "18 ms (25% perda — LAN)";
+            r.ProxyEnabled = true;
+            Analyzer.Analyze(r);
+
+            // Eth 100M (-4) + WiFi 2.4 (-2) + Sinal fraco (-3) + Ping LAN (-3) + Proxy (-2) = 86
+            AssertEqual(86, r.HealthScore, "Score problemas de rede (-14)");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("100 Mbps")), "Alerta cabo 100 Mbps");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("2.4 GHz")), "Alerta Wi-Fi 2.4 GHz");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("Sinal Wi-Fi fraco")), "Alerta sinal fraco");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("roteador")), "Alerta ping roteador");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("Proxy")), "Alerta Proxy");
+        }
+
+        private static void TestVisualEffectsHonestAssessment()
+        {
+            // PC gamer (RTX 3060 + 16 GB): nao penaliza animacoes e traz nota honesta 0-1% FPS
+            DiagnosticReport rGamer = CreateHealthyDesktop();
+            rGamer.WindowAnimationsEnabled = true;
+            rGamer.TransparencyState = "Ativada";
+            Analyzer.Analyze(rGamer);
+
+            AssertEqual(100, rGamer.HealthScore, "PC gamer não perde pontos por animações");
+            AssertContains(rGamer.VisualEffectsGainNote, "0–1%", "Nota honesta para PC gamer");
+
+            // PC basico (8 GB + video integrado): gera aviso (-2) + ClearType desativado (-1)
+            DiagnosticReport rBasic = CreateHealthyDesktop();
+            rBasic.RamTotalGB = 8.0;
+            rBasic.Gpus[0].Name = "Intel(R) UHD Graphics";
+            rBasic.WindowAnimationsEnabled = true;
+            rBasic.TransparencyState = "Ativada";
+            rBasic.FontSmoothingEnabled = false;
+            Analyzer.Analyze(rBasic);
+
+            AssertEqual(97, rBasic.HealthScore, "PC básico efeitos visuais (-2) + ClearType off (-1)");
+            AssertTrue(rBasic.Findings.Any(f => f.Title.Contains("Efeitos visuais")), "Aviso honesto de efeitos visuais");
+            AssertTrue(rBasic.Findings.Any(f => f.Title.Contains("ClearType")), "Aviso ClearType desativado");
+        }
+
+        private static void TestDebloatInventoryAndExport()
+        {
+            DiagnosticReport r = CreateHealthyDesktop();
+            r.DetectedBloatApps.Add(new BloatAppInfo { Name = "McAfee (Trial/OEM)", Category = "Antivírus Trial / OEM", Source = "Win32" });
+            r.DetectedBloatApps.Add(new BloatAppInfo { Name = "Microsoft Clipchamp", Category = "App Pré-instalado Windows", Source = "Microsoft Store (UWP)" });
+            Analyzer.Analyze(r);
+
+            AssertEqual(97, r.HealthScore, "Antivírus trial OEM (-3)");
+            AssertTrue(r.Findings.Any(f => f.Title.Contains("pré-instalado")), "Finding de revisão de debloat");
+
+            string txt = ReportExporter.BuildPlainText(r, true);
+            string html = ReportExporter.BuildHtml(r, true);
+            AssertContains(txt, "McAfee (Trial/OEM)", "TXT lista bloat detectado");
+            AssertContains(html, "McAfee (Trial/OEM)", "HTML lista bloat detectado");
         }
 
         private static void RunTest(string name, Action test)

@@ -26,18 +26,54 @@ namespace PRDTech.Diagnostico
 
             if (r.RamSticks.Count > 0)
             {
+                bool belowRated = r.RamSticks.Any(s => s.ConfiguredClockMHz > 0 && s.SpeedMHz > 0 && s.ConfiguredClockMHz < s.SpeedMHz);
                 int minClock = r.RamSticks.Where(s => s.ConfiguredClockMHz > 0).Select(s => s.ConfiguredClockMHz).DefaultIfEmpty(0).Min();
-                if (minClock > 0 && minClock <= 2400)
+                string ddr = r.RamSticks.Select(s => s.DdrGeneration).FirstOrDefault(g => !string.IsNullOrEmpty(g)) ?? "";
+                bool ddr4Base = (ddr == "DDR4" || string.IsNullOrEmpty(ddr)) && minClock > 0 && minClock <= 2400;
+                bool ddr5Base = (ddr == "DDR5") && minClock > 0 && minClock <= 4800;
+
+                if (belowRated || ddr4Base || ddr5Base)
                 {
-                    AddFinding(r, "Hardware", string.Format("RAM rodando em clock básico ({0} MHz)", minClock),
-                        "Memórias DDR4 em 2133/2400 MHz geralmente indicam perfil XMP/DOCP desativado na BIOS ou módulos básicos.",
-                        "Verificar na BIOS se os módulos suportam XMP/DOCP para maior fluidez.", Severity.Warning);
+                    string ddrLabel = string.IsNullOrEmpty(ddr) ? "RAM" : ddr;
+                    AddFinding(r, "Hardware", string.Format("{0} rodando em clock básico ({1} MHz — possível XMP/EXPO desativado)", ddrLabel, minClock),
+                        string.Format("Os módulos de memória estão operando em {0} MHz, abaixo do potencial típico de perfis XMP/DOCP/EXPO na BIOS.", minClock),
+                        "Verificar na BIOS se o perfil XMP / DOCP / EXPO está disponível (pode melhorar estabilidade de FPS e fluidez em 10–25%).", Severity.Warning);
                     hwSev = MaxSev(hwSev, Severity.Warning); hwIssues++; score -= 4;
                 }
             }
 
+            if (r.BootMode == "Legacy (BIOS)")
+            {
+                AddFinding(r, "Hardware", "Sistema em modo Legacy (BIOS) em vez de UEFI",
+                    "O modo Legacy/MBR limita recursos modernos como Windows 11 oficial, Secure Boot, Resizable BAR e inicialização mais rápida.",
+                    "Em uma futura manutenção/formatação, recomenda-se migrar para UEFI + GPT.", Severity.Warning);
+                hwSev = MaxSev(hwSev, Severity.Warning); hwIssues++; score -= 4;
+            }
+            else if (r.SecureBootState == "Desativado")
+            {
+                AddFinding(r, "Hardware", "Secure Boot desativado na BIOS/UEFI",
+                    "O Secure Boot protege a inicialização do Windows e hoje é exigido por anti-cheats modernos (Valorant/Vanguard, FACEIT, EA Anticheat).",
+                    "Ativar Secure Boot na BIOS se pretende usar Windows 11 ou jogos competitivos com anti-cheat.", Severity.Warning);
+                hwSev = MaxSev(hwSev, Severity.Warning); hwIssues++; score -= 2;
+            }
+
+            if (r.BiosAgeYears >= 3)
+            {
+                AddFinding(r, "Hardware", string.Format("BIOS da placa-mãe antiga (~{0} anos — {1})", r.BiosAgeYears, r.BiosDate),
+                    string.Format("A BIOS versão {0} é de {1}. Versões antigas podem perder correções de segurança, compatibilidade de RAM e microcode de CPU.", r.BiosVersion, r.BiosDate),
+                    "Avaliar atualização da BIOS somente pelo site oficial do fabricante (com nobreak/energia estável).", Severity.Warning);
+                hwSev = MaxSev(hwSev, Severity.Warning); hwIssues++; score -= 2;
+            }
+
             GpuInfo primaryGpu = r.Gpus.FirstOrDefault(g => g.Width > 0) ?? r.Gpus.FirstOrDefault();
-            if (primaryGpu != null && primaryGpu.DriverAgeMonths >= 14)
+            if (r.HasBasicDisplayAdapter)
+            {
+                AddFinding(r, "Hardware", "Driver de vídeo não instalado (Adaptador Básico da Microsoft)",
+                    "O Windows está usando o driver genérico básico, o que impede aceleração gráfica, jogos e resolução/Hz corretos.",
+                    "Instalar o driver oficial da placa de vídeo (NVIDIA, AMD ou Intel) imediatamente.", Severity.Critical);
+                hwSev = MaxSev(hwSev, Severity.Critical); hwIssues++; score -= 15;
+            }
+            else if (primaryGpu != null && primaryGpu.DriverAgeMonths >= 14)
             {
                 AddFinding(r, "Hardware", string.Format("Driver de vídeo antigo ({0})", primaryGpu.DriverDate),
                     string.Format("A GPU {0} está com driver de aproximadamente {1} meses atrás ({2}).", primaryGpu.Name, primaryGpu.DriverAgeMonths, primaryGpu.DriverVersion),
@@ -136,6 +172,22 @@ namespace PRDTech.Diagnostico
                         "Fazer backup urgente dos arquivos importantes e avaliar substituição do disco.", Severity.Critical);
                     stSev = MaxSev(stSev, Severity.Critical); stIssues++; score -= 20;
                 }
+            }
+
+            if (r.SsdTrimState == "Desativado" && !string.IsNullOrEmpty(r.SystemDriveMediaType) && r.SystemDriveMediaType.IndexOf("SSD", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                AddFinding(r, "Armazenamento", "Comando TRIM desativado em SSD",
+                    "Sem o TRIM ativo, o SSD perde velocidade de escrita ao longo do tempo e sofre maior desgaste desnecessário.",
+                    "Reativar o TRIM do Windows (fsutil behavior set DisableDeleteNotify 0).", Severity.Warning);
+                stSev = MaxSev(stSev, Severity.Warning); stIssues++; score -= 5;
+            }
+
+            if (r.PagefileTotalGB == 0)
+            {
+                AddFinding(r, "Armazenamento", "Memória Virtual (Pagefile) desativada",
+                    "Desativar completamente o arquivo de paginação pode causar fechamentos súbitos em jogos e programas pesados, mesmo com RAM sobrando.",
+                    "Manter o Pagefile gerenciado automaticamente pelo Windows.", Severity.Warning);
+                stSev = MaxSev(stSev, Severity.Warning); stIssues++; score -= 5;
             }
 
             string stHead = sysVol != null ? string.Format("C: {0} GB livres ({1}% livre)", sysVol.FreeGB, Math.Round(100 - sysVol.UsedPct, 0)) : "Armazenamento verificado";
@@ -283,17 +335,71 @@ namespace PRDTech.Diagnostico
                 sysSev = MaxSev(sysSev, Severity.Warning); sysIssues++; score -= 2;
             }
 
+            if (r.FastStartupState == "Ativado" && r.UptimeHours >= 72)
+            {
+                AddFinding(r, "Inicialização & Sistema", string.Format("Inicialização Rápida acumulando {0} sem reinício limpo", r.UptimeFormatted),
+                    "Com a Inicialização Rápida ativa, desligar o PC hiberna o kernel do Windows em vez de zerá-lo, acumulando bugs de driver e consumo de RAM.",
+                    "Usar 'Reiniciar' periodicamente ou desativar a Inicialização Rápida (especialmente em PCs com SSD).", Severity.Warning);
+                sysSev = MaxSev(sysSev, Severity.Warning); sysIssues++; score -= 2;
+            }
+
+            // Avaliacao honesta de Efeitos Visuais conforme o hardware do PC
+            bool hasDedicatedGpu = primaryGpu != null &&
+                (primaryGpu.Name.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 primaryGpu.Name.IndexOf("GTX", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 primaryGpu.Name.IndexOf("Radeon RX", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 primaryGpu.Name.IndexOf("Intel Arc", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool isBasicHardware = (r.RamTotalGB > 0 && r.RamTotalGB <= 8.5) ||
+                (!string.IsNullOrEmpty(r.SystemDriveMediaType) && r.SystemDriveMediaType.IndexOf("HDD", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                (!hasDedicatedGpu && r.RamTotalGB > 0 && r.RamTotalGB <= 12.0);
+
+            if (isBasicHardware)
+            {
+                r.VisualEffectsGainNote = "PC com RAM limitada/vídeo integrado: reduzir animações e transparência traz melhora perceptível de fluidez na área de trabalho (o visual fica mais simples; mantenha ClearType ativo).";
+                if (r.WindowAnimationsEnabled && r.TransparencyState == "Ativada")
+                {
+                    AddFinding(r, "Inicialização & Sistema", "Efeitos visuais completos ativos em hardware básico",
+                        "Animações de janela e transparência consomem RAM e vídeo integrado. Atenção: desativá-los deixa o visual do Windows mais simples/reto, porém mais ágil no dia a dia.",
+                        "Em 'Ajustar a aparência e o desempenho do Windows', desative animações/transparência mantendo 'Usar fontes de tela com cantos arredondados' (ClearType).", Severity.Warning);
+                    sysSev = MaxSev(sysSev, Severity.Warning); sysIssues++; score -= 2;
+                }
+            }
+            else
+            {
+                r.VisualEffectsGainNote = "Hardware intermediário/gamer: desativar efeitos visuais quase não altera FPS em jogos (0–1%), apenas faz janelas abrirem instantaneamente (deixa o visual mais simples; mantenha ClearType ativo).";
+            }
+
+            if (!r.FontSmoothingEnabled)
+            {
+                AddFinding(r, "Inicialização & Sistema", "Suavização de fontes (ClearType) desativada",
+                    "As letras do Windows podem parecer serrilhadas ou feias, e desligar esse recurso não traz ganho real de desempenho.",
+                    "Reativar 'Usar fontes de tela com cantos arredondados' nas opções de desempenho visual.", Severity.Warning);
+                sysSev = MaxSev(sysSev, Severity.Warning); sysIssues++; score -= 1;
+            }
+
+            // Debloat (somente visualizacao)
+            bool hasTrialAv = r.DetectedBloatApps.Any(b => b.Category == "Antivírus Trial / OEM");
+            if (hasTrialAv || r.DetectedBloatApps.Count >= 3)
+            {
+                string bloatList = string.Join(", ", r.DetectedBloatApps.Take(5).Select(b => b.Name).ToArray());
+                if (r.DetectedBloatApps.Count > 5) bloatList += string.Format(" (+{0} outros)", r.DetectedBloatApps.Count - 5);
+                AddFinding(r, "Inicialização & Sistema", string.Format("{0} app(s) pré-instalado(s) / OEM detectado(s) para revisão", r.DetectedBloatApps.Count),
+                    "Detectados: " + bloatList + ". Muitos desses programas consomem memória em segundo plano ou exibem alertas sem necessidade (nenhum foi removido automaticamente).",
+                    "Revisar a lista no relatório completo e desinstalar apenas o que você não utiliza.", Severity.Warning);
+                sysSev = MaxSev(sysSev, Severity.Warning); sysIssues++; score -= 3;
+            }
+
             r.Categories.Add(new CategorySummary
             {
-                Name = "Boot & Sistema",
+                Name = "Boot, Visual & Debloat",
                 Icon = "SYS",
-                Headline = string.Format("{0} apps ativos no boot", enabledBoot),
-                Subtext = string.Format("Energia: {0} | Edge 2º plano: {1}", r.ActivePowerPlan, r.EdgeBackgroundState.StartsWith("Desat") ? "Off" : "On"),
+                Headline = string.Format("{0} apps no boot | {1} bloat", enabledBoot, r.DetectedBloatApps.Count),
+                Subtext = string.Format("Energia: {0} | Visual: {1}", ShortStr(r.ActivePowerPlan, 18), ShortStr(r.VisualEffectsMode, 18)),
                 Severity = sysSev,
                 IssueCount = sysIssues
             });
 
-            // --- 6. JOGOS & FLUIDEZ ---
+            // --- 6. JOGOS, MONITOR & REDE ---
             Severity gmSev = Severity.Ok;
             int gmIssues = 0;
 
@@ -320,7 +426,15 @@ namespace PRDTech.Diagnostico
                 gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 4;
             }
 
-            if (primaryGpu != null && primaryGpu.RefreshRateHz == 60 &&
+            // Monitor Hz real (API EnumDisplaySettings) com fallback heuristico
+            if (r.MonitorMaxSupportedHz >= 100 && r.MonitorCurrentHz > 0 && r.MonitorCurrentHz < r.MonitorMaxSupportedHz)
+            {
+                AddFinding(r, "Jogos & Fluidez", string.Format("Monitor {0} Hz rodando limitado em {1} Hz", r.MonitorMaxSupportedHz, r.MonitorCurrentHz),
+                    string.Format("Sua tela ({0}) suporta até {1} Hz, mas o Windows está enviando apenas {2} Hz — perdendo grande parte da fluidez real.", r.MonitorResolution, r.MonitorMaxSupportedHz, r.MonitorCurrentHz),
+                    string.Format("Alterar para {0} Hz em Configurações → Sistema → Tela → Exibição Avançada.", r.MonitorMaxSupportedHz), Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 4;
+            }
+            else if (r.MonitorMaxSupportedHz == 0 && primaryGpu != null && primaryGpu.RefreshRateHz == 60 &&
                 (primaryGpu.Name.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0 || primaryGpu.Name.IndexOf("RX 6", StringComparison.OrdinalIgnoreCase) >= 0 || primaryGpu.Name.IndexOf("RX 7", StringComparison.OrdinalIgnoreCase) >= 0))
             {
                 AddFinding(r, "Jogos & Fluidez", "Monitor configurado em 60 Hz com placa gamer",
@@ -329,9 +443,60 @@ namespace PRDTech.Diagnostico
                 gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 3;
             }
 
-            string gmHead = gmIssues == 0 ? "Configurações de jogos OK" : string.Format("{0} ponto(s) de melhoria", gmIssues);
-            string gmSub = string.Format("Modo Jogo: {0} | GameDVR: {1} | HAGS: {2}", r.GameModeState, r.GameDvrState, r.HagsState);
-            r.Categories.Add(new CategorySummary { Name = "Jogos & Fluidez", Icon = "FPS", Headline = gmHead, Subtext = gmSub, Severity = gmSev, IssueCount = gmIssues });
+            // Checagens de Rede (100% local/LAN)
+            NetworkAdapterInfo cappedEth = r.NetworkAdapters.FirstOrDefault(n => n.AdapterKind == "Ethernet" && n.SpeedMbps > 0 && n.SpeedMbps <= 100);
+            if (cappedEth != null)
+            {
+                AddFinding(r, "Rede", string.Format("Cabo Ethernet limitado a {0} Mbps ({1})", cappedEth.SpeedMbps, cappedEth.Name),
+                    "A placa de rede cabeada negociou apenas 100 Mbps (Fast Ethernet). Em planos acima de 100 Mega, isso capa a velocidade máxima da internet.",
+                    "Testar outro cabo Cat5e/Cat6, checar a crimpagem do conector RJ45 ou confirmar se a porta do roteador é Gigabit (1000 Mbps).", Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 4;
+            }
+
+            if (!string.IsNullOrEmpty(r.WifiBand) && r.WifiBand.StartsWith("2.4"))
+            {
+                AddFinding(r, "Rede", string.Format("Wi-Fi conectado na banda 2.4 GHz ({0})", r.WifiBand),
+                    "A faixa de 2.4 GHz sofre mais interferência, tem menor velocidade e maior oscilação de ping em jogos online.",
+                    "Se estiver próximo do roteador, prefira conectar na rede Wi-Fi 5 GHz (ou cabo Ethernet).", Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 2;
+            }
+
+            if (r.WifiSignalPct >= 0 && r.WifiSignalPct < 55)
+            {
+                AddFinding(r, "Rede", string.Format("Sinal Wi-Fi fraco ({0}%)", r.WifiSignalPct),
+                    "Sinal abaixo de 55% costuma causar quedas, perda de pacotes e lentidão na navegação/jogos.",
+                    "Aproximar o equipamento do roteador, usar repetidor/mesh ou cabo de rede.", Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 3;
+            }
+
+            if (r.GatewayPingLossPct >= 25 || (r.GatewayPingAvgMs >= 15 && r.GatewayPingLossPct >= 0))
+            {
+                AddFinding(r, "Rede", string.Format("Instabilidade na rede local até o roteador ({0})", r.GatewayPingSummary),
+                    "A comunicação interna entre seu PC e o próprio roteador apresentou latência elevada ou perda de pacotes.",
+                    "Verificar qualidade do sinal Wi-Fi, cabo de rede ou reiniciar o roteador.", Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 3;
+            }
+
+            if (r.ProxyEnabled)
+            {
+                AddFinding(r, "Rede", "Proxy manual ativo nas configurações do Windows",
+                    "Um proxy esquecido ou configurado incorretamente pode deixar a navegação lenta ou bloquear sites/jogos.",
+                    "Conferir em Configurações → Rede e Internet → Proxy se o uso é intencional.", Severity.Warning);
+                gmSev = MaxSev(gmSev, Severity.Warning); gmIssues++; score -= 2;
+            }
+
+            string netShort = "Rede OK";
+            NetworkAdapterInfo firstNet = r.NetworkAdapters.FirstOrDefault();
+            if (firstNet != null)
+            {
+                netShort = firstNet.AdapterKind == "Wi-Fi" && r.WifiSignalPct >= 0
+                    ? string.Format("Wi-Fi {0}%", r.WifiSignalPct)
+                    : string.Format("{0} {1} Mbps", firstNet.AdapterKind, firstNet.SpeedMbps);
+            }
+            string hzShort = r.MonitorCurrentHz > 0 ? string.Format("{0} Hz", r.MonitorCurrentHz) : "Tela OK";
+            string gmHead = gmIssues == 0 ? "Jogos, Tela & Rede OK" : string.Format("{0} ponto(s) de melhoria", gmIssues);
+            string gmSub = string.Format("Monitor: {0} | {1} | GameDVR: {2}", hzShort, netShort, r.GameDvrState);
+            r.Categories.Add(new CategorySummary { Name = "Jogos, Tela & Rede", Icon = "NET", Headline = gmHead, Subtext = gmSub, Severity = gmSev, IssueCount = gmIssues });
 
             // Nota final
             if (score < 15) score = 15;

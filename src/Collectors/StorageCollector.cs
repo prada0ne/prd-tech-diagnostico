@@ -139,6 +139,58 @@ namespace PRDTech.Diagnostico
                 }
             }
             catch { }
+
+            // TRIM do SSD (DisableDeleteNotify: 0 ou ausente = Ativado, 1 = Desativado)
+            int? trimOff = ReadRegInt(Microsoft.Win32.Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotify");
+            r.SsdTrimState = (trimOff.HasValue && trimOff.Value == 1) ? "Desativado" : "Ativado";
+
+            // Memoria Virtual (Pagefile)
+            CollectPagefile(r);
+        }
+
+        private static void CollectPagefile(DiagnosticReport r)
+        {
+            try
+            {
+                double totalMB = 0;
+                bool found = false;
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT AllocatedBaseSize FROM Win32_PageFileUsage"))
+                {
+                    foreach (ManagementObject mo in s.Get())
+                    {
+                        totalMB += SafeDouble(mo["AllocatedBaseSize"]);
+                        found = true;
+                    }
+                }
+                if (found)
+                {
+                    r.PagefileTotalGB = Math.Round(totalMB / 1024.0, 2);
+                    return;
+                }
+            }
+            catch { }
+
+            try
+            {
+                FileInfo pf = new FileInfo(@"C:\pagefile.sys");
+                if (pf.Exists)
+                {
+                    r.PagefileTotalGB = Math.Round(pf.Length / (1024.0 * 1024.0 * 1024.0), 2);
+                    return;
+                }
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management"))
+                {
+                    if (k != null)
+                    {
+                        string[] vals = k.GetValue("PagingFiles") as string[];
+                        if (vals == null || vals.Length == 0 || (vals.Length == 1 && string.IsNullOrWhiteSpace(vals[0])))
+                        {
+                            r.PagefileTotalGB = 0;
+                        }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static void CollectCleanupOpportunities(DiagnosticReport r)

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
-using System.Net.NetworkInformation;
 
 namespace PRDTech.Diagnostico
 {
@@ -178,38 +177,6 @@ namespace PRDTech.Diagnostico
                 {
                     r.LastWindowsUpdateDate = latest.ToString("dd/MM/yyyy");
                     r.DaysSinceLastUpdate = (int)Math.Max(0, (DateTime.Now - latest).TotalDays);
-                }
-            }
-            catch { }
-        }
-
-        private static void CollectNetwork(DiagnosticReport r)
-        {
-            try
-            {
-                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus == OperationalStatus.Up &&
-                        ni.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                        ni.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
-                    {
-                        IPInterfaceProperties props = ni.GetIPProperties();
-                        List<string> dns = new List<string>();
-                        foreach (var addr in props.DnsAddresses)
-                        {
-                            if (addr.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-                            {
-                                dns.Add(addr.ToString());
-                            }
-                        }
-                        r.NetworkAdapters.Add(new NetworkAdapterInfo
-                        {
-                            Name = ni.Name,
-                            Description = ni.Description,
-                            SpeedMbps = Math.Round(ni.Speed / 1000000.0, 0),
-                            DnsServers = dns.Count > 0 ? string.Join(", ", dns.ToArray()) : "Automático"
-                        });
-                    }
                 }
             }
             catch { }

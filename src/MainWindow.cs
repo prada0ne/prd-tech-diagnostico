@@ -102,11 +102,11 @@ namespace PRDTech.Diagnostico
                 brandTitle.Children.Add(new TextBlock { Text = "TECH", FontSize = 22, FontWeight = FontWeights.ExtraBold, Foreground = PurpleMain });
             }
             brandTitle.Children.Add(UiTheme.MakePill("100% Somente Leitura", UiTheme.BrushFromHex("#1E1633"), PurpleSoft, new Thickness(12, 0, 0, 0)));
-            brandTitle.Children.Add(UiTheme.MakePill("v0.1", CardBgAlt, TextMuted, new Thickness(6, 0, 0, 0)));
+            brandTitle.Children.Add(UiTheme.MakePill("v0.2", CardBgAlt, TextMuted, new Thickness(6, 0, 0, 0)));
             brandBox.Children.Add(brandTitle);
             brandBox.Children.Add(new TextBlock
             {
-                Text = "DIAGNÓSTICO DE HARDWARE, BATERIA, LOGS E DESEMPENHO • SEM ALTERAÇÕES NO PC",
+                Text = "DIAGNÓSTICO DE HARDWARE, BIOS/UEFI, MONITOR, REDE, DEBLOAT E LOGS • SOMENTE LEITURA",
                 FontSize = 10.5,
                 Foreground = TextMuted,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -164,7 +164,7 @@ namespace PRDTech.Diagnostico
             });
             wStack.Children.Add(new TextBlock
             {
-                Text = "Esta ferramenta verifica hardware, saúde de discos e bateria, logs de telas azuis, antivírus, uso de memória, inicialização e configurações de jogos.\n\nNenhuma configuração, programa ou arquivo pessoal será modificado.",
+                Text = "Esta ferramenta verifica hardware, RAM/XMP, BIOS/UEFI, monitor (Hz), saúde de discos e bateria, rede local, efeitos visuais, apps pré-instalados, logs de telas azuis e antivírus.\n\nNenhuma configuração, programa ou arquivo pessoal será modificado.",
                 FontSize = 13.5,
                 Foreground = TextMuted,
                 TextWrapping = TextWrapping.Wrap,

@@ -36,6 +36,7 @@ namespace PRDTech.Diagnostico
         public int ConfiguredClockMHz { get; set; }
         public int SpeedMHz { get; set; }
         public string Manufacturer { get; set; }
+        public string DdrGeneration { get; set; }
     }
 
     public class GpuInfo
@@ -125,8 +126,18 @@ namespace PRDTech.Diagnostico
     {
         public string Name { get; set; }
         public string Description { get; set; }
+        public string AdapterKind { get; set; }
         public double SpeedMbps { get; set; }
         public string DnsServers { get; set; }
+        public string DnsProviderHint { get; set; }
+        public string GatewayIp { get; set; }
+    }
+
+    public class BloatAppInfo
+    {
+        public string Name { get; set; }
+        public string Category { get; set; }
+        public string Source { get; set; }
     }
 
     public class DiagnosticReport
@@ -157,10 +168,14 @@ namespace PRDTech.Diagnostico
         public string LastWindowsUpdateDate { get; set; }
         public int DaysSinceLastUpdate { get; set; }
 
-        // Hardware
+        // Hardware, Firmware & Monitor
         public string Motherboard { get; set; }
         public string BiosVersion { get; set; }
         public string BiosDate { get; set; }
+        public int BiosAgeYears { get; set; }
+        public string BootMode { get; set; }
+        public string SecureBootState { get; set; }
+        public string TpmState { get; set; }
         public string CpuName { get; set; }
         public int CpuCores { get; set; }
         public int CpuThreads { get; set; }
@@ -175,14 +190,22 @@ namespace PRDTech.Diagnostico
         public List<RamStickInfo> RamSticks { get; set; }
 
         public List<GpuInfo> Gpus { get; set; }
+        public int MonitorCurrentHz { get; set; }
+        public int MonitorMaxSupportedHz { get; set; }
+        public string MonitorResolution { get; set; }
+        public bool HasBasicDisplayAdapter { get; set; }
+
         public List<PhysicalDiskInfo> PhysicalDisks { get; set; }
         public List<VolumeInfo> Volumes { get; set; }
         public string SystemDriveMediaType { get; set; }
         public bool HasHiberfil { get; set; }
         public double HiberfilGB { get; set; }
+        public string SsdTrimState { get; set; }
+        public double PagefileTotalGB { get; set; }
 
-        // Configuracoes e Jogos
+        // Configuracoes, Efeitos Visuais, Debloat e Jogos
         public string ActivePowerPlan { get; set; }
+        public string FastStartupState { get; set; }
         public string GameModeState { get; set; }
         public string GameDvrState { get; set; }
         public string HagsState { get; set; }
@@ -190,6 +213,13 @@ namespace PRDTech.Diagnostico
         public string MouseAccelState { get; set; }
         public string StorageSenseState { get; set; }
         public string TransparencyState { get; set; }
+        public string VisualEffectsMode { get; set; }
+        public bool WindowAnimationsEnabled { get; set; }
+        public bool FontSmoothingEnabled { get; set; }
+        public string VisualEffectsGainNote { get; set; }
+        public string BackgroundAppsPolicy { get; set; }
+        public string WindowsSuggestionsState { get; set; }
+        public List<BloatAppInfo> DetectedBloatApps { get; set; }
         public string TelemetryServiceState { get; set; }
         public string VbsStatus { get; set; }
 
@@ -201,6 +231,12 @@ namespace PRDTech.Diagnostico
         public double TotalSafeCleanupMB { get; set; }
         public List<HookAppInfo> DetectedHooks { get; set; }
         public List<NetworkAdapterInfo> NetworkAdapters { get; set; }
+        public string WifiBand { get; set; }
+        public int WifiSignalPct { get; set; }
+        public string GatewayPingSummary { get; set; }
+        public double GatewayPingAvgMs { get; set; }
+        public int GatewayPingLossPct { get; set; }
+        public bool ProxyEnabled { get; set; }
 
         // Saude e Estabilidade (Logs)
         public bool EventLogAccessible { get; set; }
@@ -224,10 +260,25 @@ namespace PRDTech.Diagnostico
 
         public DiagnosticReport()
         {
-            AppVersion = "0.1.0";
+            AppVersion = "0.2.0";
             CollectedAt = DateTime.Now;
             DaysSinceLastUpdate = -1;
             BatteryHealthPct = -1;
+            BiosAgeYears = -1;
+            PagefileTotalGB = -1;
+            WifiSignalPct = -1;
+            GatewayPingAvgMs = -1;
+            GatewayPingLossPct = -1;
+            FontSmoothingEnabled = true;
+            WindowAnimationsEnabled = true;
+            BootMode = "Desconhecido";
+            SecureBootState = "Desconhecido";
+            TpmState = "Desconhecido";
+            SsdTrimState = "Desconhecido";
+            FastStartupState = "Desconhecido";
+            VisualEffectsMode = "Desconhecido";
+            BackgroundAppsPolicy = "Desconhecido";
+            WindowsSuggestionsState = "Desconhecido";
             RamSticks = new List<RamStickInfo>();
             Gpus = new List<GpuInfo>();
             PhysicalDisks = new List<PhysicalDiskInfo>();
@@ -236,6 +287,7 @@ namespace PRDTech.Diagnostico
             StartupItems = new List<StartupItemInfo>();
             CleanupTargets = new List<CleanupTargetInfo>();
             DetectedHooks = new List<HookAppInfo>();
+            DetectedBloatApps = new List<BloatAppInfo>();
             NetworkAdapters = new List<NetworkAdapterInfo>();
             RecentCriticalEvents = new List<EventIssueInfo>();
             DeviceErrors = new List<DeviceErrorInfo>();

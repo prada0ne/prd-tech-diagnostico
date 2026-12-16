@@ -63,6 +63,34 @@ namespace PRDTech.Diagnostico
             int? tr = ReadRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency");
             r.TransparencyState = (tr.HasValue && tr.Value == 0) ? "Desativada" : "Ativada";
 
+            // Inicializacao Rapida (Fast Startup / Hiberboot)
+            int? hiberboot = ReadRegInt(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled");
+            r.FastStartupState = hiberboot.HasValue ? (hiberboot.Value == 1 ? "Ativado" : "Desativado") : "Desconhecido";
+
+            // Efeitos Visuais do Windows
+            int? vfx = ReadRegInt(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting");
+            if (vfx.HasValue)
+            {
+                switch (vfx.Value)
+                {
+                    case 0: r.VisualEffectsMode = "Deixar o Windows escolher"; break;
+                    case 1: r.VisualEffectsMode = "Melhor aparência"; break;
+                    case 2: r.VisualEffectsMode = "Melhor desempenho"; break;
+                    case 3: r.VisualEffectsMode = "Personalizado"; break;
+                    default: r.VisualEffectsMode = "Padrão"; break;
+                }
+            }
+            else
+            {
+                r.VisualEffectsMode = "Deixar o Windows escolher";
+            }
+
+            string minAnim = ReadRegString(Registry.CurrentUser, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "1");
+            r.WindowAnimationsEnabled = (minAnim != "0");
+
+            string fontSmooth = ReadRegString(Registry.CurrentUser, @"Control Panel\Desktop", "FontSmoothing", "2");
+            r.FontSmoothingEnabled = (fontSmooth != "0");
+
             // DiagTrack
             r.TelemetryServiceState = "Desconhecido";
             try

@@ -33,6 +33,7 @@ namespace PRDTech.Diagnostico.Tests
             RunTest("v0.2: Rede Ethernet 100Mbps, Wi-Fi 2.4GHz/sinal fraco, ping LAN e Proxy", TestNetworkChecks);
             RunTest("v0.2: Efeitos visuais honestos (PC básico vs gamer) e ClearType", TestVisualEffectsHonestAssessment);
             RunTest("v0.2: Inventário de Debloat (OEM/Trial) aparece nos achados e no HTML/TXT", TestDebloatInventoryAndExport);
+            RunTest("Markdown GFM: estrutura, semáforo e escaping de tabelas/código", TestMarkdownStructureAndEscaping);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Resultado: {0} passou(aram) | {1} falhou(aram)", _passed, _failed));
@@ -239,6 +240,7 @@ namespace PRDTech.Diagnostico.Tests
 
             string txt = ReportExporter.BuildPlainText(r, true);
             string html = ReportExporter.BuildHtml(r, true);
+            string md = ReportExporter.BuildMarkdown(r, true);
             string json = ReportExporter.BuildJson(r, true);
 
             AssertContains(txt, "PC-ANONIMO", "TXT privado deve conter PC-ANONIMO");
@@ -248,6 +250,10 @@ namespace PRDTech.Diagnostico.Tests
             AssertContains(html, "PC-ANONIMO", "HTML privado deve conter PC-ANONIMO");
             AssertNotContains(html, "DESKTOP-SECRETO", "HTML privado não pode conter nome do PC");
             AssertNotContains(html, "JoaoSilva", "HTML privado não pode conter nome do usuário");
+
+            AssertContains(md, "PC-ANONIMO", "MD privado deve conter PC-ANONIMO");
+            AssertNotContains(md, "DESKTOP-SECRETO", "MD privado não pode conter nome do PC");
+            AssertNotContains(md, "JoaoSilva", "MD privado não pode conter nome do usuário");
 
             AssertContains(json, "PC-ANONIMO", "JSON privado deve conter PC-ANONIMO");
             AssertNotContains(json, "DESKTOP-SECRETO", "JSON privado não pode conter nome do PC");
@@ -261,7 +267,8 @@ namespace PRDTech.Diagnostico.Tests
                 AssertTrue(File.Exists(tmpZip), "ZIP deve existir");
                 using (ZipArchive za = ZipFile.OpenRead(tmpZip))
                 {
-                    AssertEqual(3, za.Entries.Count, "ZIP deve conter 3 arquivos");
+                    AssertEqual(4, za.Entries.Count, "ZIP deve conter 4 arquivos");
+                    AssertTrue(za.Entries.Any(e => e.Name == "relatorio_diagnostico.md"), "ZIP deve conter relatorio_diagnostico.md");
                     foreach (ZipArchiveEntry entry in za.Entries)
                     {
                         using (StreamReader sr = new StreamReader(entry.Open(), Encoding.UTF8))
@@ -287,8 +294,11 @@ namespace PRDTech.Diagnostico.Tests
             Analyzer.Analyze(r);
 
             string txt = ReportExporter.BuildPlainText(r, false);
+            string md = ReportExporter.BuildMarkdown(r, false);
             AssertContains(txt, "PC-BANCADA-01", "TXT bancada deve preservar nome do PC");
             AssertContains(txt, "ClienteExemplo", "TXT bancada deve preservar usuário");
+            AssertContains(md, "PC-BANCADA-01", "MD bancada deve preservar nome do PC");
+            AssertContains(md, "ClienteExemplo", "MD bancada deve preservar usuário");
         }
 
         private static void TestPublicBrandOnlyNoWhatsApp()
@@ -301,13 +311,15 @@ namespace PRDTech.Diagnostico.Tests
             string summary = ReportExporter.BuildShortSummary(r);
             string html = ReportExporter.BuildHtml(r, true);
             string txt = ReportExporter.BuildPlainText(r, true);
+            string md = ReportExporter.BuildMarkdown(r, true);
 
             AssertNotContains(summary, "PC-SECRETO", "Resumo curto não expõe nome do PC");
             AssertNotContains(summary, "UsuarioSecreto", "Resumo curto não expõe nome do usuário");
             AssertContains(summary, "@prd.tech", "Resumo curto contém @prd.tech");
             AssertContains(html, "@prd.tech", "HTML contém @prd.tech");
+            AssertContains(md, "@prd.tech", "MD contém @prd.tech");
 
-            foreach (string s in new[] { summary, html, txt })
+            foreach (string s in new[] { summary, html, txt, md })
             {
                 AssertNotContains(s, "wa.me", "Sem links wa.me");
                 AssertNotContains(s, "WhatsApp", "Sem referências a WhatsApp");
@@ -430,8 +442,46 @@ namespace PRDTech.Diagnostico.Tests
 
             string txt = ReportExporter.BuildPlainText(r, true);
             string html = ReportExporter.BuildHtml(r, true);
+            string md = ReportExporter.BuildMarkdown(r, true);
             AssertContains(txt, "McAfee (Trial/OEM)", "TXT lista bloat detectado");
             AssertContains(html, "McAfee (Trial/OEM)", "HTML lista bloat detectado");
+            AssertContains(md, "McAfee (Trial/OEM)", "MD lista bloat detectado");
+        }
+
+        private static void TestMarkdownStructureAndEscaping()
+        {
+            DiagnosticReport r = CreateHealthyDesktop();
+            r.SystemDriveMediaType = "HDD (SATA)";
+            r.AntivirusActive = false;
+            r.AntivirusName = "Windows Defender (inativo)";
+            r.StartupItems.Add(new StartupItemInfo
+            {
+                Name = "App|Estranho",
+                Source = "Usuário\r\n(HKCU)",
+                Command = @"C:\Temp\run`test|arg.exe",
+                Enabled = true
+            });
+            r.RecentCriticalEvents.Add(new EventIssueInfo
+            {
+                Time = "16/12/2026 09:00",
+                Source = "Event|Src",
+                EventId = 41,
+                Message = "Linha 1\r\nLinha 2 | detalhe"
+            });
+            Analyzer.Analyze(r);
+
+            string md = ReportExporter.BuildMarkdown(r, true);
+            AssertContains(md, "# PRD Tech — Relatório de Diagnóstico", "MD deve conter título H1");
+            AssertContains(md, "## Resumo por Categoria", "MD deve conter tabela de categorias");
+            AssertContains(md, "## Pontos Encontrados & Recomendações", "MD deve conter seção de achados");
+            AssertContains(md, "🔴 Crítico", "MD deve conter emoji crítico");
+            AssertContains(md, "🟡 Atenção", "MD deve conter emoji atenção");
+            AssertContains(md, "🟢 OK", "MD deve conter emoji OK");
+            AssertContains(md, @"App\|Estranho", "MD deve escapar pipe em nome de item");
+            AssertContains(md, "Usuário (HKCU)", "MD deve remover quebra de linha em célula");
+            AssertContains(md, @"C:\Temp\run'test\|arg.exe", "MD deve escapar backtick e pipe em span de código");
+            AssertContains(md, @"Linha 1 Linha 2 \| detalhe", "MD deve escapar quebra de linha e pipe em mensagem de evento");
+            AssertNotContains(md, "Linha 1\r\nLinha 2", "MD não pode manter quebra crua dentro da tabela");
         }
 
         private static void RunTest(string name, Action test)

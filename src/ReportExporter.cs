@@ -466,6 +466,322 @@ namespace PRDTech.Diagnostico
             return ApplyPrivacyMask(sb.ToString(), r, anonymize);
         }
 
+        public static string BuildMarkdown(DiagnosticReport r, bool anonymize)
+        {
+            string pcName = anonymize ? "PC-ANONIMO" : r.ComputerName;
+            string usrName = anonymize ? "Usuario" : r.UserName;
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("# PRD Tech — Relatório de Diagnóstico");
+            sb.AppendLine();
+            sb.AppendLine("> **100% somente leitura** — nenhum arquivo, registro ou configuração foi alterado.");
+            sb.AppendLine();
+
+            sb.AppendLine("| Campo | Valor |");
+            sb.AppendLine("| --- | --- |");
+            sb.AppendLine(string.Format("| **Versão App** | PRD Tech Diagnóstico v{0} |", EscMd(r.AppVersion)));
+            sb.AppendLine(string.Format("| **Data/Hora** | {0} |", r.CollectedAt.ToString("dd/MM/yyyy HH:mm:ss")));
+            sb.AppendLine(string.Format("| **Computador** | `{0}` |", EscMdCode(pcName)));
+            sb.AppendLine(string.Format("| **Usuário** | `{0}` |", EscMdCode(usrName)));
+            sb.AppendLine(string.Format("| **Modo Admin** | {0} |", r.IsAdmin ? "Sim" : "Não"));
+            sb.AppendLine(string.Format("| **Modo Privacidade** | {0} |", anonymize ? "Ativado (Oculto)" : "Desativado (Visível)"));
+            sb.AppendLine(string.Format("| **Pontuação** | **{0}/100** ({1} — {2}) |", r.HealthScore, FormatSeverityMd(r.OverallSeverity), EscMd(r.OverallLabel)));
+            sb.AppendLine();
+
+            if (r.Categories.Count > 0)
+            {
+                sb.AppendLine("## Resumo por Categoria");
+                sb.AppendLine();
+                sb.AppendLine("| Categoria | Status | Resumo | Detalhe |");
+                sb.AppendLine("| --- | --- | --- | --- |");
+                foreach (CategorySummary c in r.Categories)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} | {3} |",
+                        EscMd(c.Name), FormatSeverityMd(c.Severity), EscMd(c.Headline), EscMd(c.Subtext)));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine(string.Format("## Pontos Encontrados & Recomendações ({0})", r.Findings.Count));
+            sb.AppendLine();
+            if (r.Findings.Count == 0)
+            {
+                sb.AppendLine("🟢 Nenhum gargalo crítico ou alerta relevante encontrado!");
+            }
+            else
+            {
+                foreach (Finding f in r.Findings)
+                {
+                    sb.AppendLine(string.Format("### {0} — {1} ({2})", FormatSeverityMd(f.Severity), EscMd(f.Title), EscMd(f.Category)));
+                    sb.AppendLine();
+                    sb.AppendLine("- **Detalhe:** " + EscMd(f.Detail));
+                    sb.AppendLine("- **Recomendação:** " + EscMd(f.Recommendation));
+                    sb.AppendLine();
+                }
+            }
+            sb.AppendLine();
+
+            sb.AppendLine("## 1. Sistema & Hardware");
+            sb.AppendLine();
+            string equip = r.IsLaptop ? ("Notebook (" + r.BatterySummary + ")") : "Desktop";
+            if (r.IsLaptop && r.BatteryHealthPct >= 0)
+            {
+                equip += string.Format(" | Saúde da Bateria: {0}% ({1}/{2} mWh{3})", r.BatteryHealthPct, r.BatteryFullChargeMWh, r.BatteryDesignMWh, r.BatteryCycleCount > 0 ? ", " + r.BatteryCycleCount + " ciclos" : "");
+            }
+            sb.AppendLine("| Item | Detalhes |");
+            sb.AppendLine("| --- | --- |");
+            sb.AppendLine(string.Format("| **SO** | {0} |", EscMd(string.Format("{0} {1} (Build {2}, {3})", r.OsCaption, r.OsDisplayVersion, r.OsBuild, r.OsArch))));
+            sb.AppendLine(string.Format("| **Equipamento / Uptime** | {0} |", EscMd(string.Format("{0} | Uptime: {1}", equip, r.UptimeFormatted))));
+            sb.AppendLine(string.Format("| **Placa-Mãe & BIOS** | {0} |", EscMd(string.Format("{0} | BIOS: {1} ({2})", r.Motherboard, r.BiosVersion, r.BiosDate))));
+            sb.AppendLine(string.Format("| **Firmware** | {0} |", EscMd(string.Format("{0} | Secure Boot: {1} | TPM: {2}", r.BootMode, r.SecureBootState, r.TpmState))));
+            sb.AppendLine(string.Format("| **CPU** | {0} |", EscMd(string.Format("{0} ({1}C/{2}T, {3} MHz, Carga {4}%, Virtualização={5})", r.CpuName, r.CpuCores, r.CpuThreads, r.CpuMaxClockMHz, r.CpuLoadPct, r.VirtualizationEnabled))));
+            sb.AppendLine(string.Format("| **RAM** | {0} |", EscMd(string.Format("{0} GB usados / {1} GB totais ({2}% em uso, {3} GB livres)", r.RamUsedGB, r.RamTotalGB, r.RamUsedPct, r.RamFreeGB))));
+            if (r.MonitorCurrentHz > 0)
+            {
+                sb.AppendLine(string.Format("| **Monitor** | {0} |", EscMd(string.Format("{0} @ {1} Hz (Máximo suportado nesta resolução: {2} Hz)", r.MonitorResolution, r.MonitorCurrentHz, r.MonitorMaxSupportedHz))));
+            }
+            sb.AppendLine();
+
+            if (r.RamSticks.Count > 0)
+            {
+                sb.AppendLine("### Pentes de RAM");
+                sb.AppendLine();
+                sb.AppendLine("| Slot | Tipo | Capacidade | Clock Atual | Clock Nominal | Fabricante |");
+                sb.AppendLine("| --- | --- | --- | --- | --- | --- |");
+                foreach (RamStickInfo st in r.RamSticks)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} GB | {3} MHz | {4} MHz | {5} |",
+                        EscMd(st.Slot), EscMd(string.IsNullOrEmpty(st.DdrGeneration) ? "N/D" : st.DdrGeneration), st.CapacityGB, st.ConfiguredClockMHz, st.SpeedMHz, EscMd(st.Manufacturer)));
+                }
+                sb.AppendLine();
+            }
+
+            if (r.Gpus.Count > 0)
+            {
+                sb.AppendLine("### Placas de Vídeo (GPU)");
+                sb.AppendLine();
+                sb.AppendLine("| GPU | Driver | Resolução / Hz | Extras |");
+                sb.AppendLine("| --- | --- | --- | --- |");
+                foreach (GpuInfo g in r.Gpus)
+                {
+                    string nv = !string.IsNullOrEmpty(g.NvidiaVramTotalMB)
+                        ? string.Format("NVIDIA {0}°C, VRAM {1}/{2} MB", g.NvidiaTempC, g.NvidiaVramUsedMB, g.NvidiaVramTotalMB)
+                        : "—";
+                    sb.AppendLine(string.Format("| {0} | {1} ({2}) | {3}x{4} @ {5} Hz | {6} |",
+                        EscMd(g.Name), EscMd(g.DriverVersion), EscMd(g.DriverDate), g.Width, g.Height, g.RefreshRateHz, EscMd(nv)));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## 2. Armazenamento");
+            sb.AppendLine();
+            string pfTxt = r.PagefileTotalGB < 0 ? "N/D" : (r.PagefileTotalGB == 0 ? "Desativada (0 GB)" : r.PagefileTotalGB + " GB");
+            sb.AppendLine(string.Format("- **Disco do Sistema (C:):** {0} | **Hibernação:** {1} | **TRIM SSD:** {2} | **Pagefile:** {3}",
+                EscMd(r.SystemDriveMediaType), r.HasHiberfil ? r.HiberfilGB + " GB" : "Desativada", EscMd(r.SsdTrimState), EscMd(pfTxt)));
+            sb.AppendLine();
+            if (r.PhysicalDisks.Count > 0)
+            {
+                sb.AppendLine("### Discos Físicos");
+                sb.AppendLine();
+                sb.AppendLine("| Disco | Tipo / Interface | Capacidade | Saúde | SMART |");
+                sb.AppendLine("| --- | --- | --- | --- | --- |");
+                foreach (PhysicalDiskInfo d in r.PhysicalDisks)
+                {
+                    string smart = (!string.IsNullOrEmpty(d.SmartTempC) || !string.IsNullOrEmpty(d.SmartPowerOnHours))
+                        ? string.Format("Temp={0}, Wear={1}, ErrosLeit={2}, Horas={3}", d.SmartTempC, d.SmartWearPct, d.SmartReadErrors, d.SmartPowerOnHours)
+                        : "—";
+                    sb.AppendLine(string.Format("| {0} | {1} {2} | {3} GB | {4} | {5} |",
+                        EscMd(d.Name), EscMd(d.MediaType), EscMd(d.BusType), d.SizeGB, EscMd(d.HealthStatus), EscMd(smart)));
+                }
+                sb.AppendLine();
+            }
+            if (r.Volumes.Count > 0)
+            {
+                sb.AppendLine("### Volumes");
+                sb.AppendLine();
+                sb.AppendLine("| Unidade | Rótulo | Sistema de Arquivos | Livre / Total | Uso |");
+                sb.AppendLine("| --- | --- | --- | --- | --- |");
+                foreach (VolumeInfo v in r.Volumes)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} | {3} GB / {4} GB | {5}% |",
+                        EscMd(v.DriveLetter), EscMd(v.Label), EscMd(v.FileSystem), v.FreeGB, v.TotalGB, v.UsedPct));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## 3. Configurações Windows, Segurança & Jogos");
+            sb.AppendLine();
+            sb.AppendLine("| Item | Estado |");
+            sb.AppendLine("| --- | --- |");
+            sb.AppendLine(string.Format("| **Antivírus** | {0} ({1}) |", EscMd(r.AntivirusName), r.AntivirusActive ? "Ativo" : "Verificar"));
+            sb.AppendLine(string.Format("| **Último Windows Update** | {0} |", EscMd(string.IsNullOrEmpty(r.LastWindowsUpdateDate) ? "N/D" : r.LastWindowsUpdateDate + " (" + r.DaysSinceLastUpdate + " dias atrás)")));
+            sb.AppendLine(string.Format("| **Energia & Inicialização** | Plano: {0} \\| Inicialização Rápida: {1} |", EscMd(r.ActivePowerPlan), EscMd(r.FastStartupState)));
+            sb.AppendLine(string.Format("| **Jogos & GPU** | Modo Jogo: {0} \\| GameDVR: {1} \\| HAGS: {2} |", EscMd(r.GameModeState), EscMd(r.GameDvrState), EscMd(r.HagsState)));
+            sb.AppendLine(string.Format("| **Edge 2º Plano / Mouse / Sensor Armaz.** | Edge: {0} \\| Mouse Accel: {1} \\| Sensor: {2} |", EscMd(r.EdgeBackgroundState), EscMd(r.MouseAccelState), EscMd(r.StorageSenseState)));
+            string vfxText = string.Format("{0} | Animações: {1} | Transparência: {2} | ClearType: {3}", r.VisualEffectsMode, r.WindowAnimationsEnabled ? "Ativas" : "Desativadas", r.TransparencyState, r.FontSmoothingEnabled ? "Ativo" : "Desativado");
+            if (!string.IsNullOrEmpty(r.VisualEffectsGainNote)) vfxText += " — " + r.VisualEffectsGainNote;
+            sb.AppendLine(string.Format("| **Efeitos Visuais** | {0} |", EscMd(vfxText)));
+            sb.AppendLine(string.Format("| **Apps 2º Plano / Sugestões / Telemetria / VBS** | Apps: {0} \\| Sugestões: {1} \\| Telemetria: {2} \\| VBS: {3} |",
+                EscMd(r.BackgroundAppsPolicy), EscMd(r.WindowsSuggestionsState), EscMd(r.TelemetryServiceState), EscMd(r.VbsStatus)));
+            sb.AppendLine();
+
+            sb.AppendLine("## 4. Saúde, Logs (30 dias) & Dispositivos");
+            sb.AppendLine();
+            sb.AppendLine("- **Event Log:** " + EscMd(r.EventLogNote));
+            sb.AppendLine(string.Format("- **Contadores (30d):** BSOD: **{0}** | WHEA: **{1}** | Deslig. Inesperados: **{2}** | GPU TDR: **{3}** | Erros Disco: **{4}**",
+                r.BsodCount30d, r.WheaCount30d, r.UnexpectedShutdownCount30d, r.GpuTdrCount30d, r.DiskErrorCount30d));
+            sb.AppendLine(string.Format("- **Minidumps:** {0} (`{1}`)", r.MinidumpCount, EscMdCode(string.IsNullOrEmpty(r.LatestMinidump) ? "Nenhum" : r.LatestMinidump)));
+            sb.AppendLine();
+            if (r.DeviceErrors.Count == 0)
+            {
+                sb.AppendLine("- **Dispositivos com erro:** Nenhum (OK)");
+            }
+            else
+            {
+                sb.AppendLine("### Dispositivos com Erro");
+                sb.AppendLine();
+                sb.AppendLine("| Código | Dispositivo | ID |");
+                sb.AppendLine("| --- | --- | --- |");
+                foreach (DeviceErrorInfo de in r.DeviceErrors)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | `{2}` |", de.ErrorCode, EscMd(de.Name), EscMdCode(de.DeviceId)));
+                }
+            }
+            sb.AppendLine();
+            if (r.RecentCriticalEvents.Count > 0)
+            {
+                sb.AppendLine("### Eventos Críticos Recentes");
+                sb.AppendLine();
+                sb.AppendLine("| Data/Hora | Origem | Event ID | Mensagem |");
+                sb.AppendLine("| --- | --- | --- | --- |");
+                foreach (EventIssueInfo ev in r.RecentCriticalEvents)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} | {3} |", EscMd(ev.Time), EscMd(ev.Source), ev.EventId, EscMd(ev.Message)));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## 5. Top Processos por RAM & Hooks");
+            sb.AppendLine();
+            sb.AppendLine(string.Format("- **Total de processos:** {0}", r.TotalProcessCount));
+            sb.AppendLine();
+            if (r.TopProcessesByRam.Count > 0)
+            {
+                sb.AppendLine("| Processo | Instâncias | RAM (MB) |");
+                sb.AppendLine("| --- | --- | --- |");
+                foreach (ProcessRamInfo p in r.TopProcessesByRam)
+                {
+                    sb.AppendLine(string.Format("| `{0}` | {1} | {2:F1} MB |", EscMdCode(p.Name), p.Count, p.RamMB));
+                }
+                sb.AppendLine();
+            }
+            if (r.DetectedHooks.Count > 0)
+            {
+                sb.AppendLine("### Apps de Overlay / Hook / 2º Plano Detectados");
+                sb.AppendLine();
+                sb.AppendLine("| Categoria | RAM (MB) | Processos |");
+                sb.AppendLine("| --- | --- | --- |");
+                foreach (HookAppInfo h in r.DetectedHooks)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1:F1} MB | {2} |", EscMd(h.Category), h.RamMB, EscMd(h.Processes)));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## 6. Itens de Inicialização");
+            sb.AppendLine();
+            if (r.StartupItems.Count == 0)
+            {
+                sb.AppendLine("Nenhum item de inicialização encontrado.");
+            }
+            else
+            {
+                sb.AppendLine("| Status | Nome | Origem | Comando |");
+                sb.AppendLine("| --- | --- | --- | --- |");
+                foreach (StartupItemInfo si in r.StartupItems)
+                {
+                    string cmdMd = string.IsNullOrEmpty(si.Command) ? "—" : ("`" + EscMdCode(si.Command) + "`");
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} | {3} |",
+                        si.Enabled ? "ATIVO" : "Desat.", EscMd(si.Name), EscMd(si.Source), cmdMd));
+                }
+            }
+            sb.AppendLine();
+
+            sb.AppendLine("## 7. Oportunidades de Limpeza (Medição Somente Leitura)");
+            sb.AppendLine();
+            sb.AppendLine(string.Format("- **Total seguro estimado:** {0:F1} MB ({1:F2} GB)", r.TotalSafeCleanupMB, r.TotalSafeCleanupMB / 1024.0));
+            sb.AppendLine();
+            if (r.CleanupTargets.Count > 0)
+            {
+                sb.AppendLine("| Categoria | Tamanho | Caminho | Observação |");
+                sb.AppendLine("| --- | --- | --- | --- |");
+                foreach (CleanupTargetInfo c in r.CleanupTargets)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1:F1} MB | `{2}` | {3} |",
+                        EscMd(c.Label), c.SizeMB, EscMdCode(c.Path), c.SafeAutoNote ? "Seguro para limpeza" : "Opcional / sob avaliação"));
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## 8. Inventário de Debloat (Somente Visualização)");
+            sb.AppendLine();
+            if (r.DetectedBloatApps.Count == 0)
+            {
+                sb.AppendLine("Nenhum app OEM/trial pesado conhecido detectado.");
+            }
+            else
+            {
+                sb.AppendLine("| Aplicativo | Categoria | Origem |");
+                sb.AppendLine("| --- | --- | --- |");
+                foreach (BloatAppInfo b in r.DetectedBloatApps)
+                {
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} |", EscMd(b.Name), EscMd(b.Category), EscMd(b.Source)));
+                }
+            }
+            sb.AppendLine();
+
+            sb.AppendLine("## 9. Rede (100% Local / LAN)");
+            sb.AppendLine();
+            if (r.NetworkAdapters.Count > 0)
+            {
+                sb.AppendLine("| Tipo | Adaptador | Descrição | Velocidade | DNS |");
+                sb.AppendLine("| --- | --- | --- | --- | --- |");
+                foreach (NetworkAdapterInfo n in r.NetworkAdapters)
+                {
+                    string kind = string.IsNullOrEmpty(n.AdapterKind) ? "Rede" : n.AdapterKind;
+                    string dns = n.DnsServers + (string.IsNullOrEmpty(n.DnsProviderHint) ? "" : (" [" + n.DnsProviderHint + "]"));
+                    sb.AppendLine(string.Format("| {0} | {1} | {2} | {3} Mbps | {4} |",
+                        EscMd(kind), EscMd(n.Name), EscMd(n.Description), n.SpeedMbps, EscMd(dns)));
+                }
+                sb.AppendLine();
+            }
+            else
+            {
+                sb.AppendLine("- Nenhum adaptador ativo.");
+            }
+            if (!string.IsNullOrEmpty(r.WifiBand) || r.WifiSignalPct >= 0)
+            {
+                sb.AppendLine(string.Format("- **Wi-Fi:** Banda {0} | Sinal: {1}",
+                    EscMd(string.IsNullOrEmpty(r.WifiBand) ? "N/D" : r.WifiBand), r.WifiSignalPct >= 0 ? r.WifiSignalPct + "%" : "N/D"));
+            }
+            if (!string.IsNullOrEmpty(r.GatewayPingSummary))
+            {
+                sb.AppendLine("- **Ping Roteador:** " + EscMd(r.GatewayPingSummary));
+            }
+            sb.AppendLine("- **Proxy Manual:** " + (r.ProxyEnabled ? "Ativado" : "Desativado"));
+            sb.AppendLine();
+
+            sb.AppendLine("---");
+            sb.AppendLine("PRD Tech — Tecnologia, Manutenção e Suporte | Instagram: [@prd.tech](https://instagram.com/prd.tech)");
+            return ApplyPrivacyMask(sb.ToString(), r, anonymize);
+        }
+
+        public static string ExportMarkdownFile(DiagnosticReport r, string targetMdPath, bool anonymize)
+        {
+            File.WriteAllText(targetMdPath, BuildMarkdown(r, anonymize), Encoding.UTF8);
+            return targetMdPath;
+        }
+
         public static string SaveHtmlTemp(DiagnosticReport r, bool anonymize)
         {
             string stamp = r.CollectedAt.ToString("yyyyMMdd_HHmm");
@@ -483,6 +799,7 @@ namespace PRDTech.Diagnostico
             {
                 File.WriteAllText(Path.Combine(tmpDir, "Relatorio_Visual_PRD_Tech.html"), BuildHtml(r, anonymize), Encoding.UTF8);
                 File.WriteAllText(Path.Combine(tmpDir, "relatorio_tecnico_completo.txt"), BuildPlainText(r, anonymize), Encoding.UTF8);
+                File.WriteAllText(Path.Combine(tmpDir, "relatorio_diagnostico.md"), BuildMarkdown(r, anonymize), Encoding.UTF8);
                 File.WriteAllText(Path.Combine(tmpDir, "diagnostico_estruturado.json"), BuildJson(r, anonymize), Encoding.UTF8);
 
                 if (File.Exists(targetZipPath)) File.Delete(targetZipPath);
@@ -495,11 +812,30 @@ namespace PRDTech.Diagnostico
             }
         }
 
-        private static string Sanitize(string s)
+        internal static string Sanitize(string s)
         {
             if (string.IsNullOrEmpty(s)) return "PC";
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
             return s;
+        }
+
+        private static string FormatSeverityMd(Severity sev)
+        {
+            if (sev == Severity.Critical) return "🔴 Crítico";
+            if (sev == Severity.Warning) return "🟡 Atenção";
+            return "🟢 OK";
+        }
+
+        private static string EscMd(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\r\n", " ").Replace("\r", " ").Replace("\n", " ").Replace("|", "\\|").Trim();
+        }
+
+        private static string EscMdCode(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return EscMd(s).Replace("`", "'");
         }
 
         private static string Esc(string s)

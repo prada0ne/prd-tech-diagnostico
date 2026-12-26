@@ -32,6 +32,8 @@ namespace PRDTech.Diagnostico
 
         private Button _btnRun;
         private Button _btnCopy;
+        private Button _btnCopyMd;
+        private Button _btnMd;
         private Button _btnHtml;
         private Button _btnZip;
         private Button _btnInsta;
@@ -306,15 +308,18 @@ namespace PRDTech.Diagnostico
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Padding = new Thickness(24, 12, 24, 12)
             };
-            DockPanel footDock = new DockPanel();
+            StackPanel footStack = new StackPanel { Orientation = Orientation.Vertical };
 
-            StackPanel leftFoot = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center };
+            // Linha superior: Modo Privacidade + créditos à esquerda e @prd.tech à direita
+            DockPanel footTop = new DockPanel();
+            StackPanel leftFoot = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _chkPrivacy = new CheckBox
             {
                 Content = "Modo Privacidade (ocultar nome do PC e usuário ao exportar)",
                 IsChecked = true,
                 Foreground = TextPrimary,
                 FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
                 Cursor = System.Windows.Input.Cursors.Hand
             };
             _chkPrivacy.Checked += OnPrivacyToggleChanged;
@@ -322,19 +327,47 @@ namespace PRDTech.Diagnostico
             leftFoot.Children.Add(_chkPrivacy);
             leftFoot.Children.Add(new TextBlock
             {
-                Text = "PRD Tech • @prd.tech • Ferramenta Gratuita de Diagnóstico",
+                Text = "  •  PRD Tech • Ferramenta Gratuita de Diagnóstico",
                 FontSize = 11,
                 Foreground = TextMuted,
-                Margin = new Thickness(0, 3, 0, 0)
+                VerticalAlignment = VerticalAlignment.Center
             });
             DockPanel.SetDock(leftFoot, Dock.Left);
-            footDock.Children.Add(leftFoot);
+            footTop.Children.Add(leftFoot);
 
-            StackPanel footBtns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            _btnInsta = MakeButton("@prd.tech", CardBgAlt, PurpleSoft, false);
+            _btnInsta.Padding = new Thickness(12, 5, 12, 5);
+            _btnInsta.FontSize = 11.5;
+            _btnInsta.Click += OnInstaClick;
+            DockPanel.SetDock(_btnInsta, Dock.Right);
+            footTop.Children.Add(_btnInsta);
+            footTop.HorizontalAlignment = HorizontalAlignment.Stretch;
+            footStack.Children.Add(footTop);
+
+            // Linha inferior: ações e exportação alinhadas à direita
+            StackPanel footBtns = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
             _btnCopy = MakeButton("Copiar Resumo", CardBgAlt, TextPrimary, false);
             _btnCopy.IsEnabled = false;
             _btnCopy.Margin = new Thickness(0, 0, 8, 0);
             _btnCopy.Click += OnCopySummaryClick;
+
+            _btnCopyMd = MakeButton("Copiar .MD", CardBgAlt, TextPrimary, false);
+            _btnCopyMd.ToolTip = "Copiar diagnóstico completo em Markdown";
+            _btnCopyMd.IsEnabled = false;
+            _btnCopyMd.Margin = new Thickness(0, 0, 8, 0);
+            _btnCopyMd.Click += OnCopyMarkdownClick;
+
+            _btnMd = MakeButton("Exportar .MD", CardBgAlt, TextPrimary, false);
+            _btnMd.ToolTip = "Salvar diagnóstico completo em Markdown (.md)";
+            _btnMd.IsEnabled = false;
+            _btnMd.Margin = new Thickness(0, 0, 8, 0);
+            _btnMd.Click += OnExportMarkdownClick;
 
             _btnHtml = MakeButton("Abrir Relatório Visual (HTML)", CardBgAlt, TextPrimary, false);
             _btnHtml.IsEnabled = false;
@@ -343,20 +376,16 @@ namespace PRDTech.Diagnostico
 
             _btnZip = MakeButton("Exportar Pacote (.ZIP)", PurpleMain, Brushes.White, true);
             _btnZip.IsEnabled = false;
-            _btnZip.Margin = new Thickness(0, 0, 8, 0);
             _btnZip.Click += OnExportZipClick;
 
-            _btnInsta = MakeButton("@prd.tech", CardBgAlt, PurpleSoft, false);
-            _btnInsta.Click += OnInstaClick;
-
             footBtns.Children.Add(_btnCopy);
+            footBtns.Children.Add(_btnCopyMd);
+            footBtns.Children.Add(_btnMd);
             footBtns.Children.Add(_btnHtml);
             footBtns.Children.Add(_btnZip);
-            footBtns.Children.Add(_btnInsta);
-            DockPanel.SetDock(footBtns, Dock.Right);
-            footDock.Children.Add(footBtns);
+            footStack.Children.Add(footBtns);
 
-            footer.Child = footDock;
+            footer.Child = footStack;
             Grid.SetRow(footer, 2);
             root.Children.Add(footer);
 
@@ -379,6 +408,8 @@ namespace PRDTech.Diagnostico
             _resultsContainer.Visibility = Visibility.Collapsed;
             _progressPanel.Visibility = Visibility.Visible;
             _btnCopy.IsEnabled = false;
+            _btnCopyMd.IsEnabled = false;
+            _btnMd.IsEnabled = false;
             _btnHtml.IsEnabled = false;
             _btnZip.IsEnabled = false;
             _progressBar.Value = 0;
@@ -403,6 +434,8 @@ namespace PRDTech.Diagnostico
                 _progressPanel.Visibility = Visibility.Collapsed;
                 _resultsContainer.Visibility = Visibility.Visible;
                 _btnCopy.IsEnabled = true;
+                _btnCopyMd.IsEnabled = true;
+                _btnMd.IsEnabled = true;
                 _btnHtml.IsEnabled = true;
                 _btnZip.IsEnabled = true;
             }
@@ -572,6 +605,49 @@ namespace PRDTech.Diagnostico
             catch (Exception ex)
             {
                 MessageBox.Show("Não foi possível copiar o resumo:\n" + ex.Message, "PRD Tech", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void OnCopyMarkdownClick(object sender, RoutedEventArgs e)
+        {
+            if (_report == null) return;
+            try
+            {
+                bool priv = IsPrivacyEnabled();
+                Clipboard.SetText(ReportExporter.BuildMarkdown(_report, priv));
+                MessageBox.Show("Diagnóstico em Markdown copiado para a área de transferência!" + (priv ? "\n(Modo Privacidade ativo: nome do PC e usuário foram ocultados.)" : ""), "PRD Tech Diagnóstico", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Não foi possível copiar o Markdown:\n" + ex.Message, "PRD Tech", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void OnExportMarkdownClick(object sender, RoutedEventArgs e)
+        {
+            if (_report == null) return;
+            try
+            {
+                bool priv = IsPrivacyEnabled();
+                string labelPc = priv ? "Anonimo" : ReportExporter.Sanitize(_report.ComputerName);
+                string defName = string.Format("PRD_Tech_Diagnostico_{0}_{1}.md", labelPc, _report.CollectedAt.ToString("yyyyMMdd_HHmm"));
+                SaveFileDialog dlg = new SaveFileDialog
+                {
+                    Title = "Salvar Relatório em Markdown (.md)",
+                    Filter = "Markdown (*.md)|*.md",
+                    FileName = defName,
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+                };
+                if (dlg.ShowDialog() == true)
+                {
+                    string mdPath = ReportExporter.ExportMarkdownFile(_report, dlg.FileName, priv);
+                    MessageBox.Show("Relatório Markdown salvo com sucesso!\n\n" + mdPath + (priv ? "\n\n(Modo Privacidade ativo: nome do PC e usuário foram ocultados.)" : ""), "PRD Tech Diagnóstico", MessageBoxButton.OK, MessageBoxImage.Information);
+                    Process.Start("explorer.exe", "/select,\"" + mdPath + "\"");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Erro ao exportar .MD:\n" + ex.Message, "PRD Tech", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

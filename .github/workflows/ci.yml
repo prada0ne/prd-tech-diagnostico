@@ -53,7 +53,7 @@ jobs:
           $extDir = Join-Path $testDir "extracted"
           Expand-Archive -Path $zip.FullName -DestinationPath $extDir -Force
 
-          $expected = @("Relatorio_Visual_PRD_Tech.html", "relatorio_tecnico_completo.txt", "diagnostico_estruturado.json")
+          $expected = @("Relatorio_Visual_PRD_Tech.html", "relatorio_tecnico_completo.txt", "relatorio_diagnostico.md", "diagnostico_estruturado.json")
           foreach ($f in $expected) {
             $p = Join-Path $extDir $f
             if (-not (Test-Path $p)) { throw "Arquivo ausente no ZIP: $f" }

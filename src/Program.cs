@@ -23,6 +23,7 @@ namespace PRDTech.Diagnostico
                     string zipPath = Path.Combine(outDir, string.Format("PRD_Tech_Diagnostico_{0}_{1}.zip", pcLabel, r.CollectedAt.ToString("yyyyMMdd_HHmm")));
                     ReportExporter.ExportZipPackage(r, zipPath, priv);
                     File.WriteAllText(Path.Combine(outDir, "Relatorio_Visual_PRD_Tech.html"), ReportExporter.BuildHtml(r, priv), System.Text.Encoding.UTF8);
+                    ReportExporter.ExportMarkdownFile(r, Path.Combine(outDir, "relatorio_diagnostico.md"), priv);
                     return 0;
                 }
                 catch (Exception ex)

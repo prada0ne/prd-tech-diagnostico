@@ -24,9 +24,10 @@ Built by **[PRD Tech](https://instagram.com/prd.tech)** for fast pre-diagnostics
    * **Visual Effects & Debloat Inventory (Read-Only):** inspects animations, transparency, and ClearType with an **honest hardware-aware performance estimate** (no fake "+50 FPS" claims), lists pre-installed/OEM bloatware for manual review, background apps policy, Windows suggestions, startup items (`StartupApproved`), and **Fast Startup** (`Hiberboot`).
    * **Local Network (LAN-Only) & Gaming:** detects **Ethernet cables capped at 100 Mbps**, **2.4 GHz Wi-Fi** and weak signal (`<55%`), **DNS provider** (Cloudflare/Google/Quad9/ISP), manual Windows Proxy, **LAN-only ping to your local router** (zero external internet traffic), GameDVR, HAGS, Edge background mode, and known hook/overlay conflicts (DisplayFusion, TaskBarHero, Afterburner/RTSS, RGB suites).
 4. **Privacy Mode & 1-Click Exports:**
-   * **Privacy Mode (enabled by default):** automatically masks your computer name (`PC-ANONIMO`) and Windows username (`Usuario` / `C:\Users\<Usuario>`) across HTML, TXT, JSON, and the `.ZIP` filename — safe to share on forums, Discord, or support chats.
+   * **Privacy Mode (enabled by default):** automatically masks your computer name (`PC-ANONIMO`) and Windows username (`Usuario` / `C:\Users\<Usuario>`) across HTML, TXT, Markdown, JSON, and the `.ZIP` filename — safe to share on forums, Discord, or support chats.
+   * **Markdown Report (`relatorio_diagnostico.md`):** **Copiar .MD** and **Exportar .MD** buttons to copy or save the full diagnostic in GFM (tables and traffic-light emojis), ideal for GitHub, Notion, Obsidian, or technical review.
    * **Visual HTML Report (`Relatorio_Visual_PRD_Tech.html`):** dark-themed standalone report with print/PDF support.
-   * **Full `.ZIP` Bundle (`PRD_Tech_Diagnostico_<PC>_<DATE>.zip`):** packs HTML + `relatorio_tecnico_completo.txt` + `diagnostico_estruturado.json`.
+   * **Full `.ZIP` Bundle (`PRD_Tech_Diagnostico_<PC>_<DATE>.zip`):** packs HTML + `relatorio_tecnico_completo.txt` + `relatorio_diagnostico.md` + `diagnostico_estruturado.json`.
    * **Copy Quick Summary:** copies a clean ~10-line summary (without exposing PC/username) to the clipboard.
 
 ---
@@ -38,7 +39,7 @@ Built by **[PRD Tech](https://instagram.com/prd.tech)** for fast pre-diagnostics
    * *About Windows SmartScreen:* because this is an independent open-source binary without a paid EV code-signing certificate, Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or inspect the source code and build it yourself in 3 seconds.
 3. Click **Iniciar Diagnóstico Completo** (Start Full Diagnostic) and wait ~10 seconds.
    * *(Optional)* For full SMART counters, TPM 2.0 details, and restricted Event Viewer logs, click **Reabrir como Admin** (Reopen as Admin) in the top-right corner.
-4. Export via **Abrir Relatório Visual (HTML)**, **Copiar Resumo**, or **Exportar Pacote (.ZIP)**.
+4. Export via **Copiar .MD**, **Exportar .MD**, **Abrir Relatório Visual (HTML)**, **Copiar Resumo**, or **Exportar Pacote (.ZIP)**.
 
 ### CLI Mode (Repair Bench / Automation)
 ```powershell
@@ -72,7 +73,7 @@ Open `PRDTechDiagnostico.csproj` in Visual Studio or VS Code (C# Dev Kit), or ru
 * `src/Models.cs` — diagnostic data models.
 * `src/Collectors/` — modular read-only collectors (`Collectors`, `HardwareCollector`, `StorageCollector`, `SettingsAndProcessesCollector`, `DebloatCollector`, `HealthSecurityNetworkCollector`, `NetworkCollector`).
 * `src/Analyzer.cs` — deterministic scoring (0–100) and diagnostic rules engine.
-* `src/ReportExporter.cs` — HTML, TXT, JSON, `.ZIP` generation and Privacy Mode masking.
+* `src/ReportExporter.cs` — HTML, TXT, Markdown, JSON, `.ZIP` generation and Privacy Mode masking.
 * `src/UiTheme.cs` & `src/MainWindow.cs` — dark WPF user interface.
 * `tests/UnitTests.cs` — automated unit tests for scoring rules and privacy anonymization.
 
